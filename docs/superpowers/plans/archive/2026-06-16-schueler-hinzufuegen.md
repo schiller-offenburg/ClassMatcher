@@ -1,5 +1,9 @@
 # Schüler:in manuell hinzufügen Implementation Plan
 
+> **Status 2026-07-19: UMGESETZT, archiviert.** Gegen den Code verifiziert
+> (Belege: `docs/superpowers/audits/2026-07-19-plan-triage.md`). Die Checkboxen unten wurden nie nachgefuehrt
+> und sind ohne Aussagekraft.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ein Button in der linken Sidebar öffnet ein modus-adaptives Formular; ein damit angelegter Schüler wird per `POST /api/add-student` angehängt, seine Freundeswünsche werden inkrementell (ohne geklärte Wünsche zu zerstören) verarbeitet und die Person wird sofort automatisch in die Klassen einsortiert.
