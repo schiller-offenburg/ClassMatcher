@@ -230,12 +230,22 @@ jobs:
             echo "gerendert: ${tpl}.html (v${VERSION}, ${DATE})"
           done
 
-      - name: Upload zur Homepage (Binaries zuerst, version.json zuletzt)
+      - name: Upload zur Homepage per SFTP (Binaries zuerst, version.json zuletzt)
+        # Seit 01.12.2026 SFTP statt Klartext-FTP: eigener Mittwald-Benutzer, nur auf html/classmatcher
+        # beschraenkt (landet direkt darin, Pfade relativ), Hostschluessel fest (curl lehnt unbekannte
+        # oder falsche Schluessel ab, geprueft 01.12.2026 auf ubuntu-latest).
         env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USER }}
-          FTP_PASS: ${{ secrets.FTP_PASSWORD }}
+          SFTP_USER: ${{ secrets.MITTWALD_SFTP_USER }}
+          SFTP_PASS: ${{ secrets.MITTWALD_SFTP_PASSWORD }}
         run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          cat > ~/.ssh/known_hosts <<'KH'
+          p238157.mittwaldserver.info ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDOx35NJRiNeb4YJgha2qzBLvH/nYL1IuLvE+Ke0FNoX4kXL6vGGgxk/z7us8630XhPQ7XLKwyAr/BC3oSr5PdIayFC86AYWRIcx7HUaY0l2uZZAykxlZwAsG9BN6BH2IfTQgsL7Q+naeAnhHXUXugt7Wl7A6GfHXYOdDd9THlzoQLeqTvyUsioxIET17NA5KO7R0+9Ifar76YnvlOt+5KsLJgDk8PMzG7ieDdQvSRxSTTtPdG04qJaqwyAAovMr+crKHX3Xdt9LcJ6wv3I/NJEjCfT99igv7NuzbsL7UBr0Xsvv73SyC55bH0yXtTRGiFXH5OTAr5AwcvrIj9/bndxuD1tuB3nvKJE/G0lanODOeLUT9Vw9n+Ct03dUD8G56xSL+PTovtsQmTZ2d5dU2SFfQwdYyESGl/P691lLmmTTDmYBnnUT2ukuIxmvlVY81Cemol4u+rt5rb1vzYuHAwuM/ZCoyWHexcrACy1qtyeY2o+zL+015irGY52JsAjO2s=
+          p238157.mittwaldserver.info ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMJKIqMZA76+SYT+Vsy5nsAX1IktoRocgS4TPBs5Pbr3
+          KH
+          # Zugangsdaten per stdin an curl (-K -), nie in der Kommandozeile
+          sftp_cfg() { printf 'user = "%s:%s"\n' "$SFTP_USER" "$SFTP_PASS"; }
           EXE=$(find artifacts -name '*.exe' | head -1)
           DMG=$(find artifacts -name '*.dmg' | head -1)
           if [ -z "$EXE" ]; then
@@ -255,10 +265,9 @@ jobs:
           UPLOAD_LIST+=("Mac-Installation.html" "Windows-Installation.html" "version.json")
           for f in "${UPLOAD_LIST[@]}"; do
             echo "Lade hoch: $f"
-            curl --fail --silent --show-error --ftp-create-dirs \
-                 --user "$FTP_USER:$FTP_PASS" \
+            sftp_cfg | curl --fail --silent --show-error -K - --ftp-create-dirs \
                  --upload-file "$f" \
-                 "ftp://$FTP_HOST/html/classmatcher/$(basename "$f")"
+                 "sftp://p238157.mittwaldserver.info/$(basename "$f")"
           done
           echo "Publish fertig: version.json $(grep -o '\"version\"[^,]*' version.json)"
 
@@ -267,7 +276,7 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
           BASE="https://www.schiller-offenburg.de/classmatcher"
-          sleep 5  # kurze FTP-Sichtbarkeits-Pause
+          sleep 5  # kurze Sichtbarkeits-Pause nach dem Upload
           M=$(curl -fsS -m 20 "$BASE/version.json")
           echo "$M"
           LV=$(echo "$M" | python3 -c "import sys,json;print(json.load(sys.stdin)['version'])")
