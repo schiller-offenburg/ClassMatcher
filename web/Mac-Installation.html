@@ -194,16 +194,7 @@ footer {
         Schiller-Klassen-Mixer für Mac herunterladen (.dmg)
       </a>
     </div>
-    <div class="note">
-      <strong>Wenn nach dem Klick gar nichts passiert oder eine Warnung kommt:</strong> Manche Browser blockieren den Download stumm, weil die App nicht im App-Store ist. So kommst du trotzdem an die Datei:
-      <ol>
-        <li><strong>Rechtsklick auf den Knopf</strong> oben (bei MacBook ohne externe Maus: <code>Control</code>-Taste halten und einmal mit zwei Fingern aufs Trackpad tippen).</li>
-        <li>Im Menü <strong>„Link speichern unter …"</strong> wählen.</li>
-        <li>Es erscheint ggf. ein Warn-Dialog <em>„Diese Datei kann dein Gerät beschädigen"</em>. Klick <strong>„Trotzdem behalten"</strong> (Chrome/Edge) oder <strong>„Beibehalten"</strong> (Safari).</li>
-        <li>Die Datei landet jetzt im Downloads-Ordner.</li>
-      </ol>
-      Der Browser warnt nur, weil die App keine kostenpflichtige Apple-Entwickler-Signatur hat. Sie ist trotzdem sicher, sie kommt direkt vom Schiller-Gymnasium.
-    </div>
+    <p>Fragt der Browser, ob du die Datei behalten möchtest, wähl <strong>„Behalten“</strong>.</p>
   </article>
 
   <article class="card">
@@ -212,76 +203,33 @@ footer {
     <ol>
       <li>Öffne den Downloads-Ordner. Da liegt eine Datei <code>Schiller-Klassen-Mixer-v__VERSION__.dmg</code> (etwa 13 MB).</li>
       <li><strong>Doppelklick auf die DMG-Datei.</strong> Es öffnet sich ein neues Fenster mit zwei Symbolen: die App <strong>Schiller-Klassen-Mixer</strong> und einen Pfeil auf den Ordner <strong>Programme</strong>.</li>
-      <li><strong>Zieh die App mit der Maus auf den Programme-Ordner.</strong> Halte die linke Maustaste auf dem App-Symbol gedrückt, schieb es auf das Programme-Symbol und lass dann los.</li>
+      <li><strong>Zieh die App mit der Maus auf den Programme-Ordner.</strong> Halte die linke Maustaste auf dem App-Symbol gedrückt, schieb es auf das Programme-Symbol und lass dann los. Ist schon eine ältere Version installiert, fragt der Mac nach: <strong>„Ersetzen“</strong>.</li>
       <li>Schließ das DMG-Fenster (rotes Knöpfchen oben links). Die DMG-Datei im Downloads-Ordner kannst du später in den Papierkorb ziehen.</li>
     </ol>
   </article>
 
   <article class="card">
     <span class="step">Schritt 3</span>
-    <h2>App zum ersten Mal starten</h2>
+    <h2>App starten</h2>
     <ol>
       <li>Öffne den Finder (blau-weißes Smiley-Symbol unten in der Dock-Leiste, ganz links).</li>
       <li>Klick links auf <strong>Programme</strong>. Suche <strong>Schiller-Klassen-Mixer</strong> in der Liste.</li>
       <li><strong>Doppelklick auf die App.</strong></li>
+      <li>Beim allerersten Start fragt macOS einmal, ob du die aus dem Internet geladene App öffnen möchtest. Klick auf <strong>„Öffnen“</strong>. Danach kommt die Frage nicht wieder.</li>
     </ol>
-    <p>Wenn alles glatt läuft, öffnet sich nach ein, zwei Sekunden ein Browser-Fenster mit der Adresse <code>http://localhost:5001</code>, und du siehst die Oberfläche des Klassen-Mixers.</p>
-    <p>Sehr wahrscheinlich kommt aber beim ersten Start eine Warnmeldung, weil die App nicht über den App-Store von Apple geprüft wurde. Welche Meldung erscheint, hängt von deiner macOS-Version ab. Such unten den passenden Fall.</p>
-  </article>
-
-  <article class="card">
-    <h2>Wenn macOS die App blockiert</h2>
-
-    <div class="case">
-      <h3><span class="case-tag">Fall A</span>„Die App kann nicht geöffnet werden, weil der Entwickler nicht überprüft werden kann"</h3>
-      <p>Häufigster Fall. So gibst du die App frei:</p>
-      <ol>
-        <li>Klick in der Fehlermeldung auf <strong>Abbrechen</strong>.</li>
-        <li>Geh zurück in den Programme-Ordner.</li>
-        <li><strong>Klick jetzt nicht mit Doppelklick</strong>, sondern mit der <strong>rechten Maustaste</strong> auf das App-Symbol (am MacBook ohne externe Maus: <code>Control</code>-Taste halten und einmal tippen).</li>
-        <li>Im Menü oben <strong>„Öffnen"</strong> wählen.</li>
-        <li>Eine zweite Meldung erscheint, jetzt mit einem zusätzlichen Knopf <strong>„Öffnen"</strong>. Klick diesen Knopf.</li>
-      </ol>
-      <p>Die App startet jetzt. Ab dem nächsten Mal genügt ein normaler Doppelklick.</p>
-    </div>
-
-    <div class="case">
-      <h3><span class="case-tag">Fall B</span>macOS 15 Sequoia: Rechtsklick funktioniert nicht</h3>
-      <p>Falls beim Rechtsklick aus Fall A kein „Öffnen" im Menü erscheint oder die App trotzdem nicht startet, hast du wahrscheinlich macOS 15 Sequoia. Apple geht hier einen strengeren Weg:</p>
-      <ol>
-        <li>Starte die App ganz normal per Doppelklick. Die Fehlermeldung kommt wieder — auf <strong>Fertig</strong> oder <strong>Abbrechen</strong> klicken.</li>
-        <li>Öffne die <strong>Systemeinstellungen</strong> (Apple-Symbol oben links → Systemeinstellungen).</li>
-        <li>Links zu <strong>Datenschutz &amp; Sicherheit</strong> wechseln.</li>
-        <li>Im rechten Bereich nach unten scrollen, dort steht <em>„Schiller-Klassen-Mixer wurde zur Verwendung blockiert …"</em></li>
-        <li>Auf <strong>„Trotzdem öffnen"</strong> klicken, mit Mac-Passwort oder Touch-ID bestätigen.</li>
-        <li>Im Programme-Ordner App erneut per Doppelklick starten, im erscheinenden Dialog auf <strong>„Öffnen"</strong>.</li>
-      </ol>
-    </div>
-
-    <div class="case">
-      <h3><span class="case-tag">Fall C</span>„Schiller-Klassen-Mixer ist beschädigt und kann nicht geöffnet werden"</h3>
-      <p>Die Meldung schaut alarmierend aus, ist es aber nicht. Manche Browser setzen beim Download eine strenge Sicherheitsmarke, die macOS überkritisch nimmt. Wir entfernen sie mit einem Befehl im Terminal.</p>
-      <div class="note">
-        <strong>Was ist das Terminal?</strong> Ein Fenster, in dem du statt mit der Maus per Text mit dem Mac sprichst. Für uns reicht ein einziger Befehl, danach wieder schließen.
-      </div>
-      <p><strong>So öffnest du das Terminal:</strong></p>
-      <ul>
-        <li><strong>Einfachster Weg:</strong> <code>Cmd</code> + <code>Leertaste</code> gleichzeitig drücken, im Spotlight-Feld <strong>Terminal</strong> eintippen, <code>Enter</code>.</li>
-        <li><strong>Alternativ:</strong> Finder → Menü <strong>Gehe zu</strong> → <strong>Dienstprogramme</strong> → <strong>Terminal</strong> doppelklicken.</li>
-      </ul>
-      <p>Markier den folgenden Befehl komplett, kopier ihn mit <code>Cmd</code>+<code>C</code> und füg ihn im Terminal mit <code>Cmd</code>+<code>V</code> ein:</p>
-      <pre>xattr -dr com.apple.quarantine /Applications/Schiller-Klassen-Mixer.app</pre>
-      <p><code>Enter</code> drücken. Es kommt <strong>keine sichtbare Rückmeldung</strong>, das ist normal. Terminal schließen und App ganz normal per Doppelklick starten.</p>
+    <p>Nach ein, zwei Sekunden öffnet sich ein Browser-Fenster mit der Adresse <code>http://localhost:5001</code>, und du siehst die Oberfläche des Klassen-Mixers.</p>
+    <div class="note">
+      Die App ist vom Schiller-Gymnasium mit einem Apple-Entwicklerzertifikat signiert und von Apple geprüft. Deshalb sind keine Umwege über die Systemeinstellungen oder das Terminal nötig.
     </div>
   </article>
 
   <article class="card">
     <h2>Was passiert beim Start?</h2>
-    <p>Sobald die App läuft, öffnet sich automatisch ein Browser-Tab mit <code>http://localhost:5001</code>. Das sieht aus wie eine Website, ist aber keine: der Mac spricht hier nur mit sich selbst. Wenn du den Tab schließt, beendet sich die App nach etwa 30 Sekunden von selbst — kein Hintergrund-Prozess bleibt liegen.</p>
+    <p>Sobald die App läuft, öffnet sich automatisch ein Browser-Tab mit <code>http://localhost:5001</code>. Das sieht aus wie eine Website, ist aber keine: der Mac spricht hier nur mit sich selbst. Wenn du den Tab schließt, beendet sich die App nach etwa 30 Sekunden von selbst. Es bleibt kein Hintergrund-Prozess liegen.</p>
   </article>
 
   <div class="note">
-    <strong>Automatische Updates ab dieser Version:</strong> Beim Start prüft die App selbständig auf neuere Versionen. Falls eine da ist, erscheint oben ein orange-gelbes Banner mit <strong>„Jetzt herunterladen"</strong>. Die neue Version landet in deinem Downloads-Ordner; auf macOS musst du die .dmg dann einmal manuell ins Programme-Verzeichnis ziehen wie in Schritt 2. Diese erste Installation läuft also manuell, danach läuft das im Hintergrund.
+    <strong>Automatische Updates:</strong> Beim Start prüft die App selbständig auf neuere Versionen. Falls eine da ist, erscheint oben ein orange-gelbes Banner mit <strong>„Jetzt herunterladen“</strong>. Die neue Version landet in deinem Downloads-Ordner. Die DMG öffnest du dann und ziehst die App wie in Schritt 2 ins Programme-Verzeichnis.
   </div>
 
   <article class="card">

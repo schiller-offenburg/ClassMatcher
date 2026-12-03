@@ -36,7 +36,8 @@ matcher.py                        ← CSV-Parsing, Fuzzy-Matching,
 | `app.py` | Flask-Server, REST-API, hält den Anwendungszustand (`_state`) |
 | `matcher.py` | CSV-Parser, Namens-Normalisierung, Fuzzy-Match, Zuweisungs-Algorithmus |
 | `static/` | Frontend (HTML, CSS, JS, Logo) |
-| `build_dmg.sh` | Baut ein signaturloses macOS-App-Bundle + DMG |
+| `build_dmg.sh` | Baut lokal ein unsigniertes macOS-App-Bundle + DMG (Testzwecke) |
+| `macos/notarisieren.sh` | CI: Notarisierung bei Apple + Ticket anheften |
 | `build_windows.bat` | Erstellt Windows-Standalone via PyInstaller |
 | `Schiller-Klassen-Mixer.spec` | PyInstaller-Spec |
 
@@ -53,12 +54,29 @@ python app.py
 ## Verteilung an Kolleginnen / Kollegen
 
 ### macOS
-```bash
-./build_dmg.sh
-```
-Erzeugt `Schiller-Klassen-Mixer.dmg`. Beim ersten Start braucht die App einmalig ca. 30 Sekunden für die Einrichtung (legt ein venv unter `~/Library/Application Support/Schiller-Klassen-Mixer/` an und installiert Flask). Danach öffnet sich der Browser automatisch unter `http://localhost:5001`.
 
-> **Wichtig:** Die App ist **nicht signiert**. Erster Start per **Rechtsklick → Öffnen → Öffnen**, sonst blockiert Gatekeeper.
+Die offizielle DMG baut GitHub Actions (`.github/workflows/build.yml`) bei jedem
+`v*`-Tag: mit **Developer ID** des Schulteams signiert, mit Hardened Runtime,
+von Apple **notarisiert** und mit angeheftetem Ticket (App und DMG). Gatekeeper
+fragt beim ersten Start nur einmal „Öffnen?“, ohne Umweg über die Systemeinstellungen.
+
+Dafür braucht das Repo fünf Secrets:
+
+| Secret | Inhalt |
+|--------|--------|
+| `MACOS_CERT_P12` | Zertifikat „Developer ID Application“ mit privatem Schlüssel, als `.p12` exportiert, **base64** |
+| `MACOS_CERT_PASSWORD` | Passwort des `.p12`-Exports |
+| `NOTARY_KEY_P8` | App-Store-Connect-API-Schlüssel (`AuthKey_….p8`, Rolle „Developer“), Dateiinhalt unverändert |
+| `NOTARY_KEY_ID` | Key-ID dieses Schlüssels |
+| `NOTARY_ISSUER_ID` | Issuer-ID des Teams |
+
+Ohne diese Secrets baut `main` weiter unsigniert; ein Release-Tag bricht dann
+im Mac-Job ab. Developer-ID-Zertifikate kann nur der Kontoinhaber des
+Apple-Entwicklerkontos anlegen; sie laufen nach fünf Jahren ab (Erneuerung =
+neues `.p12` in `MACOS_CERT_P12`, bereits ausgelieferte Versionen bleiben gültig).
+
+`./build_dmg.sh` baut lokal eine **unsignierte** DMG (nur zum Testen; Erststart
+per Rechtsklick → Öffnen).
 
 ### Windows
 ```cmd

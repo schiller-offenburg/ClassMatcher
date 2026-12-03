@@ -46,25 +46,159 @@ jobs:
           done
           iconutil -c icns /tmp/AppIcon.iconset -o /tmp/AppIcon.icns
 
+      # ── Signieren (Developer ID) + Notarisieren ────────────────────
+      # Ohne die fuenf Secrets baut der Job wie frueher unsigniert (nur auf
+      # main). Ein Release-Tag ohne Signatur bricht ab: sonst landet eine
+      # DMG auf der Homepage, die macOS blockiert, waehrend die Anleitung
+      # einen glatten Start verspricht.
+      - name: Signier-Zugang pruefen
+        id: sign
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          missing=""
+          for v in MACOS_CERT_P12 MACOS_CERT_PASSWORD NOTARY_KEY_P8 NOTARY_KEY_ID NOTARY_ISSUER_ID; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -z "$missing" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Signier-Zugang vollstaendig: App wird signiert und notarisiert."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error::Release ohne Mac-Signatur abgebrochen. Es fehlen die Secrets:$missing"
+              exit 1
+            fi
+            echo "::warning::Mac-Build bleibt unsigniert. Es fehlen die Secrets:$missing"
+          fi
+
+      - name: Zertifikat in temporaeren Schluesselbund laden
+        id: keychain
+        if: steps.sign.outputs.enabled == 'true'
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KC="$RUNNER_TEMP/signieren.keychain-db"
+          KC_PW=$(openssl rand -hex 24)
+          echo "::add-mask::$KC_PW"
+          printf '%s' "$MACOS_CERT_P12" | tr -d ' \r\n' | base64 --decode > "$RUNNER_TEMP/zert.p12"
+          security create-keychain -p "$KC_PW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          security import "$RUNNER_TEMP/zert.p12" -k "$KC" -P "$MACOS_CERT_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/zert.p12"
+          # Zwischenzertifikat von Apple, damit codesign die Kette bauen kann
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KC" || true
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PW" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ZEILE=$(security find-identity -v -p codesigning "$KC" | grep 'Developer ID Application' | head -1 || true)
+          if [ -z "$ZEILE" ]; then
+            echo "::error::Im Zertifikat (MACOS_CERT_P12) steckt kein gueltiges 'Developer ID Application'-Zertifikat mit privatem Schluessel."
+            security find-identity -v -p codesigning "$KC" || true
+            exit 1
+          fi
+          echo "Signiere mit: $ZEILE"
+          echo "identity=$(echo "$ZEILE" | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "keychain=$KC" >> "$GITHUB_OUTPUT"
+
       - name: PyInstaller-Build
+        env:
+          IDENTITY: ${{ steps.keychain.outputs.identity }}
         run: |
           # App-Bundle-Name ist OHNE Versionsnummer, damit jede neue
           # Installation in /Applications die alte ueberschreibt und
           # nicht stapelweise alte Versionen liegen bleiben. Der
           # DMG-Dateiname auf Mittwald behaelt die Version (cacheable,
           # identifizierbar) — nur das App-Bundle innen ist versionslos.
+          # Mit IDENTITY signiert PyInstaller jede Bibliothek und das Bundle
+          # mit Developer ID, Zeitstempel und Hardened Runtime (Pflicht fuer
+          # die Notarisierung). Ohne IDENTITY: Ad-hoc-Signatur wie bisher.
+          SIGN_ARGS=()
+          if [ -n "$IDENTITY" ]; then SIGN_ARGS=(--codesign-identity "$IDENTITY"); fi
           pyinstaller \
             --noconfirm \
             --onedir \
             --windowed \
             --name "Schiller-Klassen-Mixer" \
+            --osx-bundle-identifier "de.schiller-offenburg.classmatcher" \
             --icon /tmp/AppIcon.icns \
             --add-data "static:static" \
             --add-data "app.py:." \
             --add-data "matcher.py:." \
             --add-data "update.py:." \
             --collect-data certifi \
+            "${SIGN_ARGS[@]}" \
             launcher.py
+
+      - name: Signatur pruefen
+        if: steps.sign.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          APP="dist/Schiller-Klassen-Mixer.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          INFO=$(codesign -dvv "$APP" 2>&1)
+          echo "$INFO"
+          echo "$INFO" | grep -q 'Authority=Developer ID Application' || { echo "::error::App nicht mit Developer ID signiert"; exit 1; }
+          echo "$INFO" | grep -q 'flags=.*runtime' || { echo "::error::Hardened Runtime fehlt"; exit 1; }
+
+      - name: Start-Probe (App startet, Server und HTTPS laufen)
+        run: |
+          # Startet die gebaute App wie per Doppelklick und fragt den lokalen
+          # Server ab. Bei signierten Builds laeuft das unter Hardened
+          # Runtime, d. h. hier zeigt sich, ob Python darunter laedt.
+          set -uo pipefail
+          BIN="dist/Schiller-Klassen-Mixer.app/Contents/MacOS/Schiller-Klassen-Mixer"
+          "$BIN" > "$RUNNER_TEMP/app.log" 2>&1 &
+          PID=$!
+          ok=""
+          for i in $(seq 1 60); do
+            if V=$(curl -fsS -m 2 http://127.0.0.1:5001/api/version 2>/dev/null); then ok=1; break; fi
+            if ! kill -0 "$PID" 2>/dev/null; then break; fi
+            sleep 0.5
+          done
+          if [ -z "$ok" ]; then
+            echo "::error::App antwortet nicht auf http://127.0.0.1:5001"
+            cat "$RUNNER_TEMP/app.log"
+            log show --last 2m --style compact --predicate 'process == "Schiller-Klassen-Mixer" OR (sender == "AppleMobileFileIntegrity")' 2>/dev/null | tail -40 || true
+            kill "$PID" 2>/dev/null; exit 1
+          fi
+          echo "Version: $V"
+          U=$(curl -fsS -m 30 http://127.0.0.1:5001/api/check-update || echo '{}')
+          echo "Update-Pruefung: $U"
+          LATEST=$(echo "$U" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("latest") or "")' 2>/dev/null || true)
+          if [ -z "$LATEST" ]; then
+            if curl -fsS -m 20 -o /dev/null https://www.schiller-offenburg.de/classmatcher/version.json; then
+              echo "::error::Homepage erreichbar, aber die App kommt nicht an version.json (HTTPS/Zertifikate im Bundle?)"
+              cat "$RUNNER_TEMP/app.log"
+              kill "$PID" 2>/dev/null; exit 1
+            fi
+            echo "::warning::Homepage gerade nicht erreichbar, HTTPS-Pruefung uebersprungen"
+          fi
+          kill "$PID" 2>/dev/null || true
+          echo "Start-Probe OK"
+
+      - name: App notarisieren
+        if: steps.sign.outputs.enabled == 'true'
+        env:
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          export NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8"
+          printf '%s\n' "$NOTARY_KEY_P8" > "$NOTARY_KEY_FILE"
+          chmod 600 "$NOTARY_KEY_FILE"
+          # Ticket auch an die App selbst heften: dann startet sie nach dem
+          # Kopieren aus der DMG ohne Online-Rueckfrage bei Apple (Schulnetz).
+          ditto -c -k --keepParent "dist/Schiller-Klassen-Mixer.app" "$RUNNER_TEMP/app.zip"
+          macos/notarisieren.sh "$RUNNER_TEMP/app.zip" "dist/Schiller-Klassen-Mixer.app"
 
       - name: DMG erstellen
         env:
@@ -82,6 +216,30 @@ jobs:
             -srcfolder dmg-stage \
             -ov -format UDZO \
             "Schiller-Klassen-Mixer-v${VERSION}.dmg"
+
+      - name: DMG signieren und notarisieren
+        if: steps.sign.outputs.enabled == 'true'
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          IDENTITY: ${{ steps.keychain.outputs.identity }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          DMG="Schiller-Klassen-Mixer-v${VERSION}.dmg"
+          export NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8"
+          codesign --sign "$IDENTITY" --timestamp "$DMG"
+          macos/notarisieren.sh "$DMG"
+          # Gegenprobe wie auf dem Mac der Nutzer:innen (Gatekeeper)
+          spctl -a -vvv -t open --context context:primary-signature "$DMG"
+          spctl -a -vvv -t exec "dist/Schiller-Klassen-Mixer.app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
+          grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/spctl.txt" || { echo "::error::Gatekeeper meldet die App nicht als notarisiert"; exit 1; }
+
+      - name: Schluesselbund und Schluesseldatei entfernen
+        if: always() && steps.sign.outputs.enabled == 'true'
+        run: |
+          [ -n "${{ steps.keychain.outputs.keychain }}" ] && security delete-keychain "${{ steps.keychain.outputs.keychain }}" || true
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/zert.p12"
 
       - name: DMG hochladen
         uses: actions/upload-artifact@v4
@@ -261,8 +419,13 @@ jobs:
             UPLOAD_LIST+=("$DMG")
           fi
           # Anleitungen vor version.json: sie verweisen auf die schon
-          # hochgeladenen Binaries; version.json bleibt das Letzte.
-          UPLOAD_LIST+=("Mac-Installation.html" "Windows-Installation.html" "version.json")
+          # hochgeladenen Binaries; version.json bleibt das Letzte. Ohne DMG
+          # bleibt die alte Mac-Anleitung stehen (sie verlinkt sonst eine
+          # DMG, die es nicht gibt).
+          if [ -n "$DMG" ]; then
+            UPLOAD_LIST+=("Mac-Installation.html")
+          fi
+          UPLOAD_LIST+=("Windows-Installation.html" "version.json")
           for f in "${UPLOAD_LIST[@]}"; do
             echo "Lade hoch: $f"
             sftp_cfg | curl --fail --silent --show-error -K - --ftp-create-dirs \
