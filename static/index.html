@@ -302,86 +302,110 @@
     <div class="modal-body help-body">
 
       <section class="help-section">
-        <h3>1. Programm starten</h3>
-        <p>Starten Sie die App per <strong>Doppelklick</strong> auf <code>Schiller-Klassen-Mixer.exe</code> (Windows) bzw. auf das App-Icon im Programme-Ordner (Mac). Es öffnet sich nach einer Sekunde ein Browser-Fenster mit der Adresse <strong>http://localhost:5001</strong>.</p>
+        <h3>1. Programm starten und beenden</h3>
+        <p>Starten Sie die App per <strong>Doppelklick</strong> auf <code>Schiller-Klassen-Mixer.exe</code> (Windows) bzw. auf das App-Icon im Programme-Ordner (Mac). Nach etwa einer Sekunde öffnet sich ein Browser-Fenster mit der Adresse <strong>http://localhost:5001</strong>.</p>
+        <p>Zum Beenden schließen Sie einfach den Browser-Tab. Die App beendet sich danach von selbst (nach etwa 30 Sekunden).</p>
         <p>Die App läuft komplett lokal: keine Daten verlassen Ihren Computer. Die einzigen Internet-Zugriffe sind der Update-Check beim Start und das Herunterladen neuerer Versionen.</p>
       </section>
 
       <section class="help-section">
-        <h3>2. CSV-Datei laden</h3>
-        <p>Ziehen Sie die Anmeldungs-CSV-Datei auf das Ablage-Feld oder klicken Sie darauf und wählen Sie die Datei aus. Das Programm liest alle Schülerdaten ein und führt sofort eine erste automatische Klassenzuweisung durch.</p>
-        <div class="help-hint">Die CSV-Datei muss das Format der Schulverwaltungssoftware haben (Felder: ID, Name, Vorname, Geschlecht, Profil1, Klassenpartner, Fremdsprache2 …).</div>
+        <h3>2. Modus wählen und Datei laden</h3>
+        <p>Wählen Sie oben auf der Startseite, was Sie tun möchten:</p>
+        <ul>
+          <li><strong>5. Klassen einteilen</strong>: aus der Anmeldungs-CSV der neuen Fünftklässler:innen (Felder u. a. ID, Name, Vorname, Geschlecht, Profil1, Klassenpartner, Fremdsprache2, RU).</li>
+          <li><strong>8. Klassen neu mischen</strong>: aus der Profilwahl-CSV der 7. Klassen (Fragen u. a. nach Bili-Zug, Latein, Verlassen des Schiller, gewähltem Profil und Freundeswünschen).</li>
+        </ul>
+        <p>Ziehen Sie die CSV-Datei auf das Ablage-Feld oder klicken Sie darauf und wählen Sie die Datei aus. Das Programm liest alle Daten ein und führt sofort eine erste automatische Klassenzuweisung durch.</p>
+        <div class="help-hint">Einen früher gespeicherten Stand laden Sie über <strong>↑ Gespeicherten Stand laden</strong> (siehe Abschnitt 9).</div>
       </section>
 
       <section class="help-section">
         <h3>3. Freundeswünsche klären <span class="help-badge warn">⚠</span></h3>
-        <p>Das Feld <em>Klassenpartner</em> enthält freie Texteingaben der Eltern. Das Programm versucht, die genannten Namen automatisch den vorhandenen Schülerinnen und Schülern zuzuordnen (Fuzzy-Matching).</p>
+        <p>Die Freundeswünsche sind freie Texteingaben. Das Programm versucht, die genannten Namen automatisch den vorhandenen Schülerinnen und Schülern zuzuordnen (Fuzzy-Matching).</p>
         <p>Erscheint der <strong>orangefarbene ⚠-Button</strong> oben, gibt es Fälle, die nicht eindeutig erkannt wurden. Klicken Sie darauf, um jeden unsicheren Treffer manuell zu bestätigen oder zu überspringen. Erst danach ist die Zuweisung vollständig.</p>
       </section>
 
       <section class="help-section">
         <h3>4. Klassenübersicht verstehen</h3>
-        <p>Jede Klasse wird als Spalte dargestellt. Klassennamen werden automatisch nach Rolle vergeben: <strong>5a (Musikteile)</strong>, <strong>5b (Musikteile)</strong>, <strong>5c (Bili)</strong>, <strong>5d (Französisch)</strong>. Die Spalten erscheinen in dieser Reihenfolge. Per Klick auf den Namen können Sie ihn jederzeit umbenennen.</p>
+        <p>Jede Klasse wird als Spalte dargestellt. Im Modus 5 werden die Klassen nach Rolle benannt: <strong>5a (Musikteile)</strong>, <strong>5b (Musikteile)</strong>, <strong>5c (Bili)</strong>, <strong>5d (Französisch)</strong>. Im Modus 8 heißen sie zunächst <strong>8A</strong>, <strong>8B</strong> usw. Per Klick auf den Namen können Sie jede Klasse umbenennen.</p>
         <p>Auf jeder Schülerkarte sehen Sie:</p>
         <ul>
           <li><span class="help-dot m"></span> / <span class="help-dot w"></span> Geschlecht (blau = Junge, pink = Mädchen)</li>
-          <li><strong>Name</strong> des Schülers / der Schülerin</li>
-          <li><span class="badge badge-5x">Musik</span> <span class="badge badge-5y">Bili</span> <span class="badge badge-5z">Normal</span> gewählter Zug</li>
-          <li><span class="badge badge-F">Franzö.</span> <span class="badge badge-L">Latein</span> zweite Fremdsprache</li>
-          <li><span class="badge badge-ru-rk">Reli K</span> <span class="badge badge-ru-ev">Reli Ev</span> <span class="badge badge-ru-eth">Ethik</span> belegter Religionsunterricht (Quelle: CSV-Feld <em>RU</em>)</li>
+          <li><strong>Nachname, Vorname</strong> (bzw. Rufname, falls angegeben)</li>
+          <li>Modus 5: <span class="badge badge-5x">Musik</span> <span class="badge badge-5y">Bili</span> <span class="badge badge-5z">Normal</span> gewählter Zug, <span class="badge badge-F">Franzö.</span> <span class="badge badge-L">Latein</span> zweite Fremdsprache, <span class="badge badge-ru-rk">Reli K</span> <span class="badge badge-ru-ev">Reli Ev</span> <span class="badge badge-ru-eth">Ethik</span> Religionsunterricht</li>
+          <li>Modus 8: gewähltes Profil (NWT, Spanisch, IMP, Musik), Bili und Latein</li>
           <li><span class="wish-tag wish-ok">✓ Name</span> Freundeswunsch erfüllt (grün)</li>
-          <li><span class="wish-tag wish-miss">✗ Name → 5b</span> Wunsch nicht erfüllt, mit Zielklasse (orange); Mauszeiger drüberhalten zeigt den Grund (z.B. Bili-Sperre, Latein-Sperre, Klasse voll)</li>
-          <li><span style="font-size:12px">🔒</span> Schüler wurde manuell verschoben und ist gesperrt</li>
+          <li><span class="wish-tag wish-miss">✗ Name → 5b</span> Wunsch nicht erfüllt, mit Zielklasse (orange); Mauszeiger drüberhalten zeigt den Grund (z. B. Bili-Sperre, Latein-Sperre, Klasse voll)</li>
+          <li><span style="font-size:12px">🔒</span> Schüler:in wurde manuell verschoben und ist gesperrt</li>
         </ul>
-        <div class="help-hint"><strong>Rote Markierung am linken Rand</strong> einer Karte bedeutet: dieser Schüler / diese Schülerin hat <em>keinen einzigen</em> Freundeswunsch erfüllt bekommen. Mauszeiger über die Karte halten zeigt die Gründe pro Wunsch. So sehen Sie auf einen Blick, wem die Zuweisung gerade noch nicht gerecht wird.</div>
+        <div class="help-hint"><strong>Rote Markierung am linken Rand</strong> einer Karte bedeutet: dieser Schüler / diese Schülerin hat <em>keinen einzigen</em> Freundeswunsch erfüllt bekommen. Mauszeiger über die Karte halten zeigt die Gründe pro Wunsch.</div>
       </section>
 
       <section class="help-section">
-        <h3>5. Parameter einstellen</h3>
-        <p>Die linke Seitenleiste enthält Regler, mit denen Sie die Zuweisung steuern. Jede Änderung löst nach kurzer Pause automatisch eine Neuberechnung aus.</p>
+        <h3>5. Regler in der Seitenleiste</h3>
+        <p>Mit den Reglern links steuern Sie die Zuweisung. Jede Änderung löst nach kurzer Pause automatisch eine Neuberechnung aus.</p>
         <table class="help-table">
-          <tr><td><strong>Max. Schüler/Klasse</strong></td><td>Maximale Klassengröße. Daraus ergibt sich auch die Anzahl der Klassen automatisch.</td></tr>
+          <tr><td><strong>Max. Schüler/Klasse</strong></td><td>Höchste Klassengröße. Daraus ergibt sich die Anzahl der Klassen. Reicht der Platz wegen fester Regeln nicht, wird sie minimal überschritten, statt jemanden wegzulassen.</td></tr>
+          <tr><td><strong>Min. Schüler/Klasse</strong> (Modus 8)</td><td>Kleinste angestrebte Klassengröße. Bei sehr engen Vorgaben kann sie unterschritten werden.</td></tr>
           <tr><td><strong>Freundeswunsch</strong></td><td>Wie stark soll versucht werden, Freundschaftswünsche zu erfüllen? (0 = ignorieren, 10 = maximale Priorität)</td></tr>
           <tr><td><strong>Geschlechterbalance</strong></td><td>Wie ausgeglichen soll das Verhältnis von Jungen und Mädchen pro Klasse sein?</td></tr>
-          <tr><td><strong>Musikzug-Verteilung</strong></td><td>Wie gleichmäßig sollen die Musikzug-Schüler:innen <em>innerhalb</em> der zwei Musikteile-Klassen (5a/5b) aufgeteilt werden? 0 % = egal, welche Verteilung; 100 % = strikte 50/50-Balance. Die Beschränkung auf genau zwei Klassen ist eine feste Regel (siehe unten) und unabhängig vom Regler.</td></tr>
+          <tr><td><strong>Musikzug-Verteilung</strong> (Modus 5)</td><td>Wie gleichmäßig sollen die Musikzug-Schüler:innen auf die zwei Musikteile-Klassen (5a/5b) verteilt werden? 0 % = egal, 100 % = strikte 50/50-Balance.</td></tr>
+          <tr><td><strong>Profile zusammenhalten</strong> (Modus 8)</td><td>Wie stark sollen NWT, Spanisch und IMP in möglichst wenigen Klassen gebündelt werden? 0 % = egal, 100 % = strikt in wenigen Klassen.</td></tr>
+          <tr><td><strong>Alle Bili-Schüler:innen in eine Klasse</strong> (Modus 8)</td><td>Erzwingt genau eine Bili-Klasse statt bis zu zwei. Bei vielen Bili-Schüler:innen kann dabei die Höchstgröße überschritten werden.</td></tr>
         </table>
-        <p class="help-hint"><strong>Feste Regeln, immer aktiv:</strong> Die Bili-Klasse bekommt nie Musikzug-Schüler:innen. Musikzug-Schüler:innen landen in <em>höchstens zwei</em> Klassen, nie verstreut über mehr. Die latein­freie Klasse (Französisch-Zug, 5d) bekommt keine Latein-Schüler:innen. Mindestens-ein-Wunsch-Regel: der Algorithmus bevorzugt Verteilungen, in denen jede Schülerin bzw. jeder Schüler wenigstens einen Freundeswunsch erfüllt bekommt, auch wenn andere dafür einen zweiten Wunsch nicht erhalten. Manuell verschobene Schüler:innen (🔒) bleiben dort, wo Sie sie hingezogen haben, auch wenn das eine Regel formal bricht.</p>
       </section>
 
       <section class="help-section">
-        <h3>6. „Nicht zusammen"-Paare</h3>
-        <p>Klicken Sie in der Seitenleiste auf <strong>+ Paar hinzufügen</strong>, suchen Sie zwei Schülerinnen oder Schüler und speichern Sie. Das Programm sorgt dafür, dass diese beiden <em>niemals</em> in dieselbe Klasse kommen – bei jeder Neuberechnung.</p>
+        <h3>6. Aktive Regeln</h3>
+        <p>Rechts zeigt das Feld <strong>Aktive Regeln</strong>, nach welchen Regeln der Algorithmus gerade verteilt. Regeln mit 🔒 sind fest verankert. Regeln mit ✅ bzw. ⭕ können Sie per Klick ein- und ausschalten; danach wird neu berechnet.</p>
+        <table class="help-table">
+          <tr><td><strong>Modus 5</strong></td><td>Fest: Die Bili-Klasse (5c) bekommt keine Musikzug-Schüler:innen, die Französisch-Klasse (5d) keine Latein-Schüler:innen. Schaltbar: Musikzug auf höchstens zwei Klassen (5a + 5b), Mindestens ein Wunsch pro Schüler:in.</td></tr>
+          <tr><td><strong>Modus 8</strong></td><td>Fest: Bili in höchstens zwei Klassen (eine, wenn es Musik-Latein-Schüler:innen gibt oder das Häkchen in der Seitenleiste gesetzt ist), Latein in höchstens zwei Klassen, Musik in einer eigenen Klasse ohne Bili. Wer das Schiller verlässt oder kein Profil gewählt hat, wird nicht verteilt. Schaltbar: Mindestens ein Wunsch pro Schüler:in.</td></tr>
+        </table>
+        <p class="help-hint"><strong>Mindestens ein Wunsch:</strong> Ist die Regel an, bevorzugt der Algorithmus Verteilungen, in denen jede:r mit Wünschen wenigstens einen erfüllt bekommt, auch wenn andere dafür einen zweiten Wunsch nicht erhalten. Ist sie aus, zählt nur die Gesamtzahl erfüllter Wünsche. Manuell verschobene Schüler:innen (🔒) bleiben dort, wo Sie sie hingezogen haben, auch wenn das eine Regel formal bricht.</p>
+      </section>
+
+      <section class="help-section">
+        <h3>7. „Nicht zusammen"-Paare</h3>
+        <p>Klicken Sie in der Seitenleiste auf <strong>+ Paar hinzufügen</strong>, suchen Sie zwei Schülerinnen oder Schüler und speichern Sie. Das Programm sorgt dafür, dass diese beiden <em>niemals</em> in dieselbe Klasse kommen, bei jeder Neuberechnung.</p>
         <p>Eingetragene Paare können mit dem ✕-Symbol wieder entfernt werden.</p>
       </section>
 
       <section class="help-section">
-        <h3>7. Manuell verschieben</h3>
-        <p>Schülerinnen und Schüler können per <strong>Drag &amp; Drop</strong> von einer Klasse in eine andere gezogen werden. Das Programm merkt sich diese Entscheidung (🔒) und behält sie auch bei automatischen Neuberechnungen bei.</p>
-        <p>Das Schloss-Symbol 🔒 auf einer Karte anklicken hebt die Sperre für diesen Schüler auf. Mit dem Button <strong>„Manuelle Verschiebungen aufheben"</strong> werden alle Sperren auf einmal gelöscht – bei der nächsten Neuberechnung verteilt der Algorithmus wieder frei.</p>
+        <h3>8. Verschieben, nachtragen, nachoptimieren</h3>
+        <p>Schülerinnen und Schüler können per <strong>Drag &amp; Drop</strong> von einer Klasse in eine andere gezogen werden. Das Programm merkt sich diese Entscheidung (🔒) und behält sie auch bei Neuberechnungen bei. Das Schloss-Symbol 🔒 auf einer Karte anklicken hebt die Sperre auf; <strong>„Manuelle Verschiebungen aufheben"</strong> löscht alle Sperren auf einmal.</p>
+        <p>Fehlt jemand in der CSV, tragen Sie die Person über <strong>+ Schüler:in hinzufügen</strong> in der Seitenleiste nach (Name, Geschlecht, Zug bzw. Profil, Sprache, Freundeswünsche). Die Klassen werden sofort neu berechnet; bereits geklärte Freundeswünsche bleiben erhalten.</p>
+        <p><strong>Neu zuweisen</strong> berechnet die Verteilung mit den aktuellen Einstellungen neu. <strong>♥ Freunde optimieren</strong> startet vom aktuellen Stand aus eine zusätzliche Runde nur für Freundeswünsche; feste Regeln und Sperren bleiben dabei bestehen.</p>
       </section>
 
       <section class="help-section">
-        <h3>8. Drucken</h3>
+        <h3>9. Speichern, Laden, neu anfangen</h3>
+        <p>Mit <strong>↓ Speichern</strong> (oben rechts) laden Sie den aktuellen Stand als JSON-Datei herunter, inklusive aller manuellen Verschiebungen, Wunschauflösungen, Paare und Klassenumbenennungen. Über <strong>↑ Gespeicherten Stand laden</strong> auf der Startseite stellen Sie ihn später wieder her.</p>
+        <p><strong>← Startseite</strong> verwirft nach einer Rückfrage die aktuelle Verteilung, damit Sie eine andere CSV laden können. Modus und Reglerstellungen bleiben erhalten.</p>
+      </section>
+
+      <section class="help-section">
+        <h3>10. Drucken</h3>
         <p>Der Button <strong>Drucken</strong> öffnet den Druckdialog des Browsers. Für jede Klasse wird eine eigene Seite erzeugt mit:</p>
         <ul>
-          <li>Schullogo, Klassenname (5a / 5b / 5c / 5d) und Datum</li>
+          <li>Schullogo, Klassenname und Datum</li>
           <li>Statistik-Zeile (Anzahl, Jungen/Mädchen, erfüllte Wünsche)</li>
-          <li>Tabelle mit: Lfd. Nr. · Name, Vorname · Zug · 2. Fremdsprache · Religionsunterricht · Wunschfreunde in der Klasse</li>
+          <li>Tabelle mit: Lfd. Nr. · Name, Vorname · Zug (Modus 5) bzw. Profil (Modus 8) · 2. Fremdsprache · Religion (Modus 5) · Freundeswünsche, erfüllt und nicht erfüllt mit Grund</li>
           <li>Schüler:innen alphabetisch nach Nachnamen sortiert</li>
         </ul>
         <div class="help-hint">Tipp: Im Browser-Druckdialog „Hintergrundgrafiken drucken" aktivieren, damit die farbige Tabellenüberschrift erscheint.</div>
       </section>
 
       <section class="help-section">
-        <h3>9. Häufige Fragen</h3>
+        <h3>11. Häufige Fragen</h3>
         <table class="help-table">
           <tr>
-            <td><strong>Warum sind Musikzug und Bili-Klasse größer als der Normalzug?</strong></td>
-            <td>Musik- und Bili-Klassen werden automatisch mit Normalzug-Schülern aufgefüllt, damit alle Klassen ähnlich groß sind. Welche Normalzug-Schüler wohin kommen, optimiert der Algorithmus.</td>
+            <td><strong>Warum sind Musik- und Bili-Klasse in Modus 5 genauso groß wie die anderen?</strong></td>
+            <td>Musik- und Bili-Klassen werden automatisch mit Normalzug-Schüler:innen aufgefüllt, damit alle Klassen ähnlich groß sind. Wer wohin kommt, optimiert der Algorithmus.</td>
           </tr>
           <tr>
-            <td><strong>Warum ändert sich das Ergebnis bei jedem Klick auf „Neu zuweisen"?</strong></td>
-            <td>Der Algorithmus (Simulated Annealing) startet mit einer zufälligen Ausgangsbelegung. Das Ergebnis kann leicht variieren, erfüllt aber stets die eingestellten Kriterien optimal.</td>
+            <td><strong>Ändert sich das Ergebnis bei jedem Klick auf „Neu zuweisen"?</strong></td>
+            <td>Nein. Bei gleichen Daten und Einstellungen kommt dasselbe Ergebnis heraus, damit sich eine Verteilung nachvollziehen lässt. Eine andere Verteilung entsteht durch geänderte Regler, Regeln, Paare oder Sperren. Mit <strong>♥ Freunde optimieren</strong> lässt sich der aktuelle Stand gezielt verbessern.</td>
           </tr>
           <tr>
             <td><strong>Was passiert, wenn ein Freundeswunsch nicht erfüllbar ist?</strong></td>
@@ -389,15 +413,15 @@
           </tr>
           <tr>
             <td><strong>Kann ich die Klassen umbenennen?</strong></td>
-            <td>Ja – einfach den Klassennamen in der Spaltenüberschrift anklicken, neuen Namen eintippen und mit Enter bestätigen. Die automatischen Namen 5a/5b/5c/5d sind nur Voreinstellungen, Ihre Umbenennung gewinnt und bleibt auch nach Neuberechnungen erhalten.</td>
+            <td>Ja: einfach den Klassennamen in der Spaltenüberschrift anklicken, neuen Namen eintippen und mit Enter bestätigen. Ihre Umbenennung bleibt auch nach Neuberechnungen erhalten.</td>
           </tr>
           <tr>
             <td><strong>Warum hat ein:e Schüler:in einen roten Rand?</strong></td>
-            <td>Diese:r Schüler:in hat keinen einzigen Freundeswunsch erfüllt bekommen. Mauszeiger über die Karte halten zeigt die Gründe (z.B. „Wunschfreund ist in der Bili-Klasse, hier aber kein Bili"). Häufig hilft manuelles Verschieben per Drag &amp; Drop.</td>
+            <td>Diese:r Schüler:in hat keinen einzigen Freundeswunsch erfüllt bekommen. Mauszeiger über die Karte halten zeigt die Gründe (z. B. „Wunschfreund ist in der Bili-Klasse, hier aber kein Bili"). Häufig hilft manuelles Verschieben per Drag &amp; Drop.</td>
           </tr>
           <tr>
             <td><strong>Werden meine Daten gespeichert?</strong></td>
-            <td>Nur wenn Sie es aktiv tun. Mit dem Button <strong>↓ Speichern</strong> (oben rechts, nach der Zuweisung) laden Sie den aktuellen Stand als JSON-Datei herunter – inklusive aller manuellen Verschiebungen, Wunschauflösungen und Klassenumbenennungen. Diese Datei können Sie später über <strong>↑ Gespeicherten Stand laden</strong> im Upload-Bereich wiederherstellen. Ohne Speichern gehen alle Daten beim Beenden verloren.</td>
+            <td>Nur wenn Sie es aktiv tun (<strong>↓ Speichern</strong>, siehe Abschnitt 9). Ohne Speichern gehen alle Daten beim Beenden verloren.</td>
           </tr>
           <tr>
             <td><strong>Was bedeutet das orangefarbene Banner oben?</strong></td>
