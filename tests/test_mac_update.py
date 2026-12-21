@@ -629,3 +629,28 @@ def test_launcher_no_fallback_without_previous_version(launcher, monkeypatch):
     monkeypatch.setattr(launcher.os, "execv", lambda p, a: execs.append(p))
     launcher._fallback_to_previous_mac_version()
     assert execs == []
+
+
+# ── Serverstart ohne Namensaufloesung ────────────────────────────────────
+
+def test_server_bind_does_not_resolve_hostname(launcher, monkeypatch):
+    # http.server ruft beim Binden socket.getfqdn() auf; haengt mDNS, bleibt
+    # der Server zwischen bind und listen stehen (gesehen auf macOS 27 und
+    # dem CI-Runner). Der Launcher schaltet das ab.
+    import http.server
+    import socket as socket_mod
+
+    def haengt(*a, **k):
+        raise AssertionError("getfqdn darf nicht aufgerufen werden")
+
+    monkeypatch.setattr(socket_mod, "getfqdn", haengt)
+    monkeypatch.setattr(http.server.HTTPServer, "server_bind",
+                        http.server.HTTPServer.server_bind)
+    launcher._skip_reverse_dns()
+    srv = http.server.HTTPServer(("127.0.0.1", 0),
+                                 http.server.BaseHTTPRequestHandler)
+    try:
+        assert srv.server_name == "127.0.0.1"
+        assert srv.server_port == srv.socket.getsockname()[1]
+    finally:
+        srv.server_close()

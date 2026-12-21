@@ -25,7 +25,26 @@ os.chdir(BASE_DIR)
 sys.path.insert(0, BASE_DIR)
 
 
+def _skip_reverse_dns():
+    """http.server ruft beim Binden socket.getfqdn() auf, also eine
+    Rueckwaerts-Namensaufloesung von 127.0.0.1. Antwortet mDNS nicht (auf
+    macOS 27 per SSH und auf dem CI-Runner beobachtet), bleibt der Server
+    zwischen bind und listen haengen und die App startet nie. Der Name wird
+    fuer den lokalen Server nicht gebraucht."""
+    import http.server
+    import socketserver
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
+
+    http.server.HTTPServer.server_bind = server_bind
+
+
 def _run_flask():
+    _skip_reverse_dns()
     import app as flask_app
     # threaded=True ist Pflicht: der Auto-Update-Download laeuft synchron in
     # einem Request-Handler und blockiert sonst (Single-Thread-Werkzeug) den
