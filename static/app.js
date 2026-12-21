@@ -1364,10 +1364,12 @@ function showUpdateResult(info, res, textEl, actions) {
         ? `✓ Heruntergeladen: ${res.path}. Jetzt die DMG öffnen und die App nach „Programme" ziehen, dann diese App schließen.`
         : `✓ Heruntergeladen: ${res.path}. Diese App schließen und die heruntergeladene Datei starten (bzw. die alte ersetzen).`;
     }
+  } else if (res.busy) {
+    textEl.textContent = "Das Update läuft schon, bitte einen Moment warten.";
   } else {
     textEl.textContent = "Automatischer Download ging nicht (Proxy?). ";
     const link = document.createElement("a");
-    link.href = res.fallback_url;
+    link.href = res.fallback_url || info.download_url;
     link.textContent = "Hier direkt herunterladen";
     link.setAttribute("download", "");
     actions.appendChild(link);

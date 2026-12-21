@@ -194,6 +194,10 @@ _shutdown_started = False
 # abbrechen (haengende DMG, halbe Kopie); ein zweiter Aufruf (Tab neu
 # geladen) wird abgewiesen statt parallel in denselben Ordner zu schreiben.
 _update_lock      = threading.Lock()
+UPDATE_GRACE      = 300  # Sekunden, so lange wartet der Watchdog hoechstens
+                         # zusaetzlich auf ein laufendes Update
+_mac_auto_result  = None  # (latest, Ergebnis) des stillen Mac-Updates dieser
+                          # Sitzung: ein neu geladener Tab laedt nicht erneut
 
 
 @app.route("/api/heartbeat", methods=["POST"])
@@ -205,8 +209,14 @@ def heartbeat():
 
 
 def _watchdog_should_exit(elapsed: float) -> bool:
-    """True, wenn der Browser zu lange schweigt und kein Update laeuft."""
-    return elapsed > HEARTBEAT_TIMEOUT and not _update_lock.locked()
+    """True, wenn der Browser zu lange schweigt. Laeuft gerade ein Update,
+    wartet der Watchdog bis zu UPDATE_GRACE Sekunden laenger (danach hilft
+    die Teil-Kopie: nichts Halbes wird eingespielt)."""
+    if elapsed <= HEARTBEAT_TIMEOUT:
+        return False
+    if _update_lock.locked():
+        return elapsed > HEARTBEAT_TIMEOUT + UPDATE_GRACE
+    return True
 
 
 def _watchdog_loop():
@@ -284,15 +294,22 @@ def download_update_route():
                      "Schul-Homepage).",
         }), 400
 
+    global _mac_auto_result
     if not _update_lock.acquire(blocking=False):
-        return jsonify({"ok": False, "busy": True,
+        return jsonify({"ok": False, "busy": True, "fallback_url": url,
                         "error": "Update läuft bereits."})
     try:
         bundle = update.mac_bundle_path()
         if bundle is not None:
-            # Mac still: pruefen, neben die App legen, Tausch beim naechsten Start
+            # Mac still: pruefen, neben die App legen, Tausch beim naechsten
+            # Start. Schon erledigt in dieser Sitzung: Ergebnis wiederholen.
+            if _mac_auto_result and _mac_auto_result[0] == info.get("latest"):
+                return jsonify(_mac_auto_result[1])
             res = update.download_mac_update(
-                url, expected_sha256=info.get("sha256"), bundle=bundle)
+                url, expected_sha256=info.get("sha256"), bundle=bundle,
+                current_version=APP_VERSION)
+            if res.get("ok"):
+                _mac_auto_result = (info.get("latest"), res)
         else:
             res = update.download_update(url, expected_sha256=info.get("sha256"))
     finally:

@@ -2,9 +2,11 @@
 """Probe des stillen Mac-Updates mit den echten Werkzeugen (nur macOS).
 
 Spielt den ganzen Ablauf in einem Wegwerf-Ordner durch, mit einer echten,
-vom Schulteam signierten DMG: App "installieren", Update bereitlegen,
-beim "Start" tauschen, aufraeumen. Gegenprobe: eine manipulierte Kopie
-und eine DMG mit fremder Signatur duerfen nie eingespielt werden.
+vom Schulteam signierten DMG: App "installieren" (als aeltere Version
+markiert), Update bereitlegen, beim "Start" atomar tauschen, zurueckholen,
+erneut tauschen, aufraeumen. Gegenproben: nicht neuere Version, eine
+manipulierte Kopie und eine DMG mit fremder Signatur duerfen nie
+eingespielt werden.
 
   python3 -I tests/mac_update_probe.py Schiller-Klassen-Mixer-vX.Y.Z.dmg
 
@@ -60,11 +62,28 @@ def main() -> int:
         upd = update._mac_update_dir(bundle)
         exe = bundle / "Contents" / "MacOS" / "Schiller-Klassen-Mixer"
         print(f"Probe in {work}")
+        echte_version = ".".join(map(str, update._bundle_version(bundle)))
+        check(bool(echte_version), f"Version im Bundle gelesen: {echte_version}")
+        # Laufende App als aeltere Version markieren (ihre eigene Signatur
+        # prueft niemand, nur die des Updates).
+        app_py = bundle / "Contents" / "Resources" / "app.py"
+        app_py.write_text(app_py.read_text().replace(
+            f'APP_VERSION = "{echte_version}"', 'APP_VERSION = "0.0.1"'))
+
+        # atomarer Tausch mit renamex_np
+        a, b = work / "swap-a", work / "swap-b"
+        a.mkdir(); b.mkdir(); (a / "A").touch(); (b / "B").touch()
+        check(update._rename_swap(a, b) and (a / "B").exists()
+              and (b / "A").exists(), "renamex_np(RENAME_SWAP) tauscht")
+
+        check(update.stage_mac_update(dmg, bundle, current_version=echte_version)
+              is False, "gleiche Version wird nicht bereitgelegt")
 
         got = update.mac_bundle_path(_frozen=True, _executable=exe)
         check(got == bundle.resolve(), "mac_bundle_path erkennt die App")
 
-        check(update.stage_mac_update(dmg, bundle), "Update bereitgelegt")
+        check(update.stage_mac_update(dmg, bundle, current_version="0.0.1"),
+              "Update bereitgelegt (Signatur, Gatekeeper, Version)")
         check((upd / "neu" / update.MAC_APP_NAME).is_dir(), "…/neu vorhanden")
         check(not (upd / "teil").exists(), "keine halbe Kopie übrig")
         mounts = subprocess.run(["hdiutil", "info"], capture_output=True,
@@ -85,6 +104,11 @@ def main() -> int:
         check("Notarized Developer ID" in (r.stderr + r.stdout),
               "Gatekeeper: Notarized Developer ID")
 
+        check(update.revert_mac_update(bundle) and bundle.stat().st_ino == ino_alt,
+              "Zurückholen bringt die alte Version an den Pfad")
+        check(update.stage_mac_update(dmg, bundle, current_version="0.0.1")
+              and update.apply_staged_mac_update(bundle) is not None,
+              "erneut bereitgelegt und getauscht")
         update.cleanup_mac_update(bundle)
         check(not upd.exists(), "Aufräumen entfernt den Update-Ordner")
 
@@ -112,7 +136,8 @@ def main() -> int:
         subprocess.run(["hdiutil", "create", "-volname", "fremd", "-srcfolder",
                         str(fremd / "stage"), "-ov", "-format", "UDZO",
                         str(fremd_dmg)], check=True, capture_output=True)
-        check(update.stage_mac_update(fremd_dmg, bundle) is False,
+        check(update.stage_mac_update(fremd_dmg, bundle, current_version="0.0.1")
+              is False,
               "DMG mit fremder Signatur wird abgelehnt")
         check(not (upd / "neu").exists(), "nichts bereitgelegt")
     finally:

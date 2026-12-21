@@ -183,9 +183,9 @@ def _alert(title: str, msg: str):
 
 def _apply_pending_mac_update():
     """Mac: liegt ein still geladenes Update bereit (update.stage_mac_update),
-    wird es jetzt getauscht und die neue Version per execv gestartet. Ohne
-    Update werden Reste des letzten Tauschs entfernt. Scheitert der Start der
-    neuen Version, kommt die alte zurueck. Wirft nie."""
+    wird es jetzt getauscht und die neue Version per execv gestartet.
+    Scheitert execv, kommt die alte zurueck. Aufgeraeumt wird erst nach dem
+    Serverstart (_finish_mac_update). Wirft nie."""
     try:
         import update
         bundle = update.mac_bundle_path()
@@ -201,9 +201,37 @@ def _apply_pending_mac_update():
             except OSError:
                 os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
                 update.revert_mac_update(bundle)
-        update.cleanup_mac_update(bundle)
     except Exception:
         pass
+
+
+def _finish_mac_update():
+    """Mac, nach erfolgreichem Serverstart: alte Version und Reste des
+    letzten Tauschs entfernen. Vorher nicht, sonst gaebe es keinen Weg
+    zurueck, falls die neue Version nicht hochkommt. Wirft nie."""
+    try:
+        import update
+        bundle = update.mac_bundle_path()
+        if bundle is not None:
+            update.cleanup_mac_update(bundle)
+    except Exception:
+        pass
+
+
+def _fallback_to_previous_mac_version():
+    """Mac: der Server der (frisch eingespielten) Version kommt nicht hoch.
+    Liegt die vorige Version noch in …/alt, kommt sie zurueck und startet per
+    execv. Kehrt nur zurueck, wenn das nicht geht. Wirft nie."""
+    try:
+        import update
+        bundle = update.mac_bundle_path()
+        if bundle is None or not update.revert_mac_update(bundle):
+            return
+        exe = str(update.mac_executable(bundle))
+        os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        os.execv(exe, [exe] + sys.argv[1:])
+    except Exception:
+        os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
 
 
 if __name__ == "__main__":
@@ -231,10 +259,14 @@ if __name__ == "__main__":
     threading.Thread(target=_run_flask, daemon=True).start()
 
     if not _wait_for_server():
+        if SYSTEM == "Darwin" and getattr(sys, "frozen", False):
+            _fallback_to_previous_mac_version()
         _alert("Startfehler", "Der Server konnte nicht gestartet werden.")
         sys.exit(1)
 
     webbrowser.open(f"http://localhost:{PORT}")
+    if SYSTEM == "Darwin" and getattr(sys, "frozen", False):
+        _finish_mac_update()
     _notify("Bereit – zum Beenden das Programm schließen.")
 
     # Hauptthread blockieren (hält den Daemon-Thread am Leben)
