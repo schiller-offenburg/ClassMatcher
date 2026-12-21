@@ -1296,6 +1296,26 @@ async function checkForUpdate() {
   }
   if (!info || !info.update_available) return;
 
+  if (info.auto_install) {
+    // Mac: still im Hintergrund laden und neben die App legen; beim
+    // nächsten Start läuft die neue Version. Nur wenn das scheitert,
+    // erscheint der Banner mit dem Handweg.
+    let res;
+    try {
+      res = await api.downloadUpdate(info.download_url);
+    } catch {
+      res = { ok: false, fallback_url: info.download_url };
+    }
+    if (res.ok && res.installed) return;
+    showUpdateBanner(info, res);
+    return;
+  }
+  showUpdateBanner(info, null);
+}
+
+// Banner: ohne res mit Knopf „Jetzt herunterladen“, mit res gleich das
+// Ergebnis eines (stillen) Downloads.
+function showUpdateBanner(info, res) {
   const banner  = document.getElementById("update-banner");
   const textEl  = document.getElementById("update-banner-text");
   const actions = document.getElementById("update-banner-actions");
@@ -1304,46 +1324,54 @@ async function checkForUpdate() {
     `🔔 Version ${info.latest} verfügbar (Sie haben ${info.current}).`;
   if (info.notes) textEl.textContent += ` ${info.notes}`;
 
-  const btn = document.createElement("button");
-  btn.className = "btn btn-primary btn-sm";
-  btn.textContent = "Jetzt herunterladen";
-  btn.addEventListener("click", async () => {
-    btn.disabled = true;
-    btn.textContent = "Lädt …";
-    let res;
-    try {
-      res = await api.downloadUpdate(info.download_url);
-    } catch {
-      res = { ok: false, fallback_url: info.download_url };
-    }
-    actions.innerHTML = "";
-    if (res.ok) {
-      if (res.installed) {
-        textEl.textContent =
-          `✓ Update installiert. Beim nächsten App-Start ist v${info.latest} aktiv. Einfach diese App schließen und neu öffnen.`;
-      } else {
-        const isMac = /mac/i.test(
-          (navigator.userAgentData && navigator.userAgentData.platform) ||
-          navigator.platform || navigator.userAgent || "");
-        textEl.textContent = isMac
-          ? `✓ Heruntergeladen: ${res.path}. Jetzt die DMG öffnen und die App nach „Programme" ziehen, dann diese App schließen.`
-          : `✓ Heruntergeladen: ${res.path}. Diese App schließen und die heruntergeladene Datei starten (bzw. die alte ersetzen).`;
+  if (res) {
+    showUpdateResult(info, res, textEl, actions);
+  } else {
+    const btn = document.createElement("button");
+    btn.className = "btn btn-primary btn-sm";
+    btn.textContent = "Jetzt herunterladen";
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      btn.textContent = "Lädt …";
+      let r;
+      try {
+        r = await api.downloadUpdate(info.download_url);
+      } catch {
+        r = { ok: false, fallback_url: info.download_url };
       }
-    } else {
-      textEl.textContent = "Automatischer Download ging nicht (Proxy?). ";
-      const link = document.createElement("a");
-      link.href = res.fallback_url;
-      link.textContent = "Hier direkt herunterladen";
-      link.setAttribute("download", "");
-      actions.appendChild(link);
-    }
-  });
-  actions.appendChild(btn);
+      showUpdateResult(info, r, textEl, actions);
+    });
+    actions.appendChild(btn);
+  }
 
   document.getElementById("update-banner-close")
     .addEventListener("click", () => banner.classList.add("hidden"));
 
   banner.classList.remove("hidden");
+}
+
+function showUpdateResult(info, res, textEl, actions) {
+  actions.innerHTML = "";
+  if (res.ok) {
+    if (res.installed) {
+      textEl.textContent =
+        `✓ Update installiert. Beim nächsten App-Start ist v${info.latest} aktiv. Einfach diese App schließen und neu öffnen.`;
+    } else {
+      const isMac = /mac/i.test(
+        (navigator.userAgentData && navigator.userAgentData.platform) ||
+        navigator.platform || navigator.userAgent || "");
+      textEl.textContent = isMac
+        ? `✓ Heruntergeladen: ${res.path}. Jetzt die DMG öffnen und die App nach „Programme" ziehen, dann diese App schließen.`
+        : `✓ Heruntergeladen: ${res.path}. Diese App schließen und die heruntergeladene Datei starten (bzw. die alte ersetzen).`;
+    }
+  } else {
+    textEl.textContent = "Automatischer Download ging nicht (Proxy?). ";
+    const link = document.createElement("a");
+    link.href = res.fallback_url;
+    link.textContent = "Hier direkt herunterladen";
+    link.setAttribute("download", "");
+    actions.appendChild(link);
+  }
 }
 
 // ──────────────────────────────────────────────────────────────────

@@ -3,6 +3,8 @@ ClassMatcher – Auto-Update
 Prüft die Schul-Homepage auf eine neuere Version und lädt sie herunter.
 Auf Windows zusätzlich: tauscht die laufende EXE direkt am Speicherort
 gegen die neue aus (Windows erlaubt Umbenennen der laufenden .exe).
+Auf dem Mac still: die neue App wird geprüft (Signatur des Schulteams)
+neben die laufende gelegt und beim nächsten Start getauscht.
 Reines stdlib, keine zusätzliche Dependency. Jeder Netz- oder IO-Fehler
 ist gnädig: der Check liefert dann einfach "kein Update", die App läuft
 normal weiter.
@@ -12,9 +14,12 @@ bewusst in der Flask-Route, damit dieses Modul rein + testbar bleibt.
 """
 import hashlib
 import json
+import os
 import platform
+import plistlib
 import shutil
 import ssl
+import subprocess
 import sys
 import tempfile
 import urllib.request
@@ -304,3 +309,241 @@ def cleanup_old_exe() -> None:
         old.unlink(missing_ok=True)
     except Exception:
         pass
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Mac: stilles Selbst-Update
+# ──────────────────────────────────────────────────────────────────────────
+# download_mac_update laedt die DMG in einen Cache-Ordner, stage_mac_update
+# prueft die App darin (Signatur des Schulteams) und legt eine Kopie in einen
+# versteckten Ordner neben der laufenden App. Beim naechsten Start tauscht
+# apply_staged_mac_update die Bundles, der Launcher startet per execv die
+# neue Version, und cleanup_mac_update raeumt die alte weg.
+#
+# Getauscht wird nie im laufenden Betrieb: PyInstaller laedt Module,
+# Bibliotheken und Codecs auch spaeter noch aus dem Bundle nach. Ein Tausch
+# unter der laufenden App wuerde diese Nachlader auf die Dateien der neuen
+# Version lenken (falsche Archiv-Offsets, ImportError mitten in der Arbeit).
+
+MAC_APP_NAME = "Schiller-Klassen-Mixer.app"
+MAC_BUNDLE_ID = "de.schiller-offenburg.classmatcher"
+MAC_TEAM_ID = "RCUHGXV7KC"  # Entwicklerteam der Schule bei Apple
+# Nur eine App, die Apple als Entwickler-ID des Schulteams ausweist und die
+# Bundle-ID des Klassen-Mixers traegt, wird eingespielt. Das schuetzt auch
+# dann, wenn jemand DMG und Pruefsumme auf der Homepage austauschen koennte.
+_MAC_REQUIREMENT = (f'=anchor apple generic and identifier "{MAC_BUNDLE_ID}" '
+                    f'and certificate leaf[subject.OU] = "{MAC_TEAM_ID}"')
+_MAC_UPDATE_DIR = ".Schiller-Klassen-Mixer-Update"  # versteckt, neben der App
+_MAC_TOOL_TIMEOUT = 180  # Sekunden je hdiutil/codesign/ditto-Aufruf
+
+
+def _run_tool(cmd) -> int:
+    """Startet ein macOS-Werkzeug und liefert den Rueckgabewert. Fehler
+    landen im Diagnose-Log, geworfen wird nie."""
+    cmd = [str(c) for c in cmd]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=_MAC_TOOL_TIMEOUT)
+    except Exception as e:  # noqa: BLE001
+        _log_update(f"[mac] {' '.join(cmd[:2])}: {type(e).__name__}: {e}")
+        return 1
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "").strip()[-400:]
+        _log_update(f"[mac] {' '.join(cmd[:2])} rc={proc.returncode}: {tail}")
+    return proc.returncode
+
+
+def _mac_update_dir(bundle) -> Path:
+    return Path(bundle).parent / _MAC_UPDATE_DIR
+
+
+def _rmtree(path) -> None:
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def mac_bundle_path(*, _system=platform.system, _frozen=None, _executable=None):
+    """Pfad der laufenden .app, wenn sie sich dort selbst ersetzen kann.
+
+    None bei: kein Mac, Start aus dem Quellcode, kein .app-Bundle, App-
+    Translocation (Gatekeeper startet unter Quarantaene aus einem
+    schreibgeschuetzten Zufallspfad), Ordner ohne Schreibrecht (z. B. direkt
+    aus der DMG gestartet oder Standardkonto in /Applications). Dann bleibt
+    es beim Banner mit Download in den Downloads-Ordner."""
+    if _system() != "Darwin":
+        return None
+    frozen = getattr(sys, "frozen", False) if _frozen is None else _frozen
+    if not frozen:
+        return None
+    try:
+        exe = Path(_executable if _executable is not None
+                   else sys.executable).resolve()
+        bundle = exe.parents[2]
+    except (IndexError, OSError):
+        return None
+    if (exe.parent.name != "MacOS" or exe.parent.parent.name != "Contents"
+            or bundle.suffix != ".app"):
+        return None
+    if "AppTranslocation" in bundle.parts:
+        return None
+    if not (os.access(bundle.parent, os.W_OK) and os.access(bundle, os.W_OK)):
+        return None
+    return bundle
+
+
+def _verify_mac_app(app, _run) -> bool:
+    return _run(["codesign", "--verify", "--deep", "--strict",
+                 "-R", _MAC_REQUIREMENT, str(app)]) == 0
+
+
+def stage_mac_update(dmg_path, bundle, *, _run=_run_tool) -> bool:
+    """Prueft die App in der DMG und legt eine Kopie bereit (…/neu).
+
+    Erst wird in …/teil kopiert und die Kopie erneut geprueft; nur eine
+    vollstaendige, gepruefte Kopie wird zu …/neu umbenannt. Bricht der
+    Vorgang ab (App beendet, Platte voll), bleibt nichts Halbes liegen,
+    das beim Start eingespielt werden koennte. Liefert True bei Erfolg."""
+    upd = _mac_update_dir(bundle)
+    teil, neu = upd / "teil", upd / "neu"
+    mountpoint = Path(tempfile.mkdtemp(prefix="classmatcher-dmg-"))
+    attached = False
+    try:
+        _rmtree(teil)
+        if _run(["hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen",
+                 "-mountpoint", mountpoint, dmg_path]) != 0:
+            return False
+        attached = True
+        src = mountpoint / MAC_APP_NAME
+        if not src.is_dir() or not _verify_mac_app(src, _run):
+            _log_update("[mac] App in der DMG fehlt oder ist nicht vom "
+                        "Schulteam signiert, Update verworfen.")
+            return False
+        teil.mkdir(parents=True)
+        copy = teil / MAC_APP_NAME
+        if _run(["ditto", src, copy]) != 0 or not _verify_mac_app(copy, _run):
+            return False
+        _rmtree(neu)
+        teil.rename(neu)
+        _log_update(f"[mac] Update bereitgelegt: {neu / MAC_APP_NAME}")
+        return True
+    except Exception as e:  # noqa: BLE001
+        _log_update(f"[mac] stage_mac_update: {type(e).__name__}: {e}")
+        return False
+    finally:
+        if attached:
+            _run(["hdiutil", "detach", mountpoint, "-force"])
+        _rmtree(teil)
+        try:
+            mountpoint.rmdir()
+        except OSError:
+            pass
+
+
+def apply_staged_mac_update(bundle, *, _run=_run_tool, _rename=os.rename):
+    """Beim Start: liegt eine gepruefte neue Version bereit, wird getauscht.
+
+    Die laufende App wandert nach …/alt, die neue an ihren Platz. Rueckgabe:
+    Pfad der neuen ausfuehrbaren Datei (der Launcher startet sie per execv)
+    oder None, wenn nichts zu tun war oder etwas scheiterte; dann laeuft die
+    bisherige Version unveraendert weiter."""
+    bundle = Path(bundle)
+    upd = _mac_update_dir(bundle)
+    neu_app = upd / "neu" / MAC_APP_NAME
+    if not neu_app.is_dir():
+        return None
+    try:
+        if not _verify_mac_app(neu_app, _run):
+            _log_update("[mac] Bereitgelegtes Update besteht die "
+                        "Signaturpruefung nicht mehr, verworfen.")
+            _rmtree(upd / "neu")
+            return None
+        with open(neu_app / "Contents" / "Info.plist", "rb") as fh:
+            exe_name = Path(str(plistlib.load(fh)["CFBundleExecutable"])).name
+        alt = upd / "alt"
+        _rmtree(alt)
+        alt.mkdir(parents=True)
+        alt_app = alt / bundle.name
+        _rename(bundle, alt_app)
+    except Exception as e:  # noqa: BLE001
+        _log_update(f"[mac] apply: {type(e).__name__}: {e}")
+        return None
+    try:
+        _rename(neu_app, bundle)
+    except Exception as e:  # noqa: BLE001
+        _log_update(f"[mac] apply, Tausch gescheitert: {type(e).__name__}: {e}")
+        try:
+            _rename(alt_app, bundle)
+        except Exception as e2:  # noqa: BLE001
+            _log_update(f"[mac] apply, Ruecktausch gescheitert: {e2}")
+        return None
+    _log_update(f"[mac] Update eingespielt: {bundle}")
+    return bundle / "Contents" / "MacOS" / exe_name
+
+
+def revert_mac_update(bundle) -> bool:
+    """Macht apply_staged_mac_update rueckgaengig (falls die neue Version
+    sich nicht starten laesst): neue App verwerfen, alte zurueck."""
+    bundle = Path(bundle)
+    upd = _mac_update_dir(bundle)
+    alt_app = upd / "alt" / bundle.name
+    if not alt_app.is_dir():
+        return False
+    kaputt = upd / "kaputt"
+    try:
+        _rmtree(kaputt)
+        kaputt.mkdir(parents=True)
+        os.rename(bundle, kaputt / bundle.name)
+        os.rename(alt_app, bundle)
+    except Exception as e:  # noqa: BLE001
+        _log_update(f"[mac] revert: {type(e).__name__}: {e}")
+        return False
+    _rmtree(kaputt)
+    return True
+
+
+def cleanup_mac_update(bundle) -> None:
+    """Beim Start nach einem Tausch: alte Version und Reste entfernen.
+    Ein noch bereitliegendes Update (…/neu) bleibt stehen."""
+    upd = _mac_update_dir(bundle)
+    if not upd.exists():
+        return
+    if (upd / "neu" / MAC_APP_NAME).is_dir():
+        for name in ("alt", "teil", "kaputt"):
+            _rmtree(upd / name)
+        return
+    _rmtree(upd)
+
+
+def download_mac_update(download_url: str, *, expected_sha256=None, bundle,
+                        _download=download_update, _stage=stage_mac_update,
+                        _cache_dir=None, _downloads_dir=None) -> dict:
+    """Stiller Mac-Weg: DMG in einen Cache laden (Pruefsumme wie bisher),
+    App bereitlegen, DMG wieder loeschen.
+
+    Rueckgabe wie download_update. installed=True: beim naechsten Start
+    laeuft die neue Version. Scheitert das Bereitlegen, wandert die DMG in
+    den Downloads-Ordner (installed=False), damit der Banner den Handweg
+    anbieten kann."""
+    cache = (Path(_cache_dir) if _cache_dir is not None
+             else Path(tempfile.mkdtemp(prefix="classmatcher-update-")))
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+        res = _download(download_url, expected_sha256=expected_sha256,
+                        _target_dir=cache,
+                        _installer=lambda p: _stage(p, bundle))
+        if not res.get("ok"):
+            return res
+        dmg = Path(res["path"])
+        if res.get("installed"):
+            dmg.unlink(missing_ok=True)
+            return {"ok": True, "installed": True, "path": str(bundle)}
+        downloads = (Path(_downloads_dir) if _downloads_dir is not None
+                     else Path.home() / "Downloads")
+        downloads.mkdir(parents=True, exist_ok=True)
+        target = downloads / dmg.name
+        shutil.move(str(dmg), str(target))
+        return {"ok": True, "installed": False, "path": str(target)}
+    except Exception as e:  # noqa: BLE001
+        _log_update(f"[mac] download_mac_update: {type(e).__name__}: {e}")
+        return {"ok": False, "fallback_url": download_url}
+    finally:
+        _rmtree(cache)

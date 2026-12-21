@@ -235,6 +235,12 @@ jobs:
           spctl -a -vvv -t exec "dist/Schiller-Klassen-Mixer.app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
           grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/spctl.txt" || { echo "::error::Gatekeeper meldet die App nicht als notarisiert"; exit 1; }
 
+      - name: Probe stilles Selbst-Update (echte DMG, Wegwerf-Ordner)
+        if: steps.sign.outputs.enabled == 'true'
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: python -I tests/mac_update_probe.py "Schiller-Klassen-Mixer-v${VERSION}.dmg"
+
       - name: Schluesselbund und Schluesseldatei entfernen
         if: always() && steps.sign.outputs.enabled == 'true'
         run: |

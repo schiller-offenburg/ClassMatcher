@@ -189,6 +189,10 @@ _heartbeat_lock   = threading.Lock()
 _last_heartbeat   = time.time() + 60   # 60s Initial-Karenz, falls Browser
                                        # erstmal noch laedt
 _shutdown_started = False
+# Gesetzt, solange ein Update laedt oder bereitgelegt wird. Der Watchdog
+# wartet dann, sonst koennte ein geschlossener Tab den Vorgang mittendrin
+# abbrechen (haengende DMG, halbe Kopie).
+_update_busy      = threading.Event()
 
 
 @app.route("/api/heartbeat", methods=["POST"])
@@ -199,6 +203,11 @@ def heartbeat():
     return jsonify({"ok": True})
 
 
+def _watchdog_should_exit(elapsed: float) -> bool:
+    """True, wenn der Browser zu lange schweigt und kein Update laeuft."""
+    return elapsed > HEARTBEAT_TIMEOUT and not _update_busy.is_set()
+
+
 def _watchdog_loop():
     """Daemon-Thread: prueft alle 5s ob der Browser noch da ist."""
     global _shutdown_started
@@ -206,7 +215,7 @@ def _watchdog_loop():
         time.sleep(5)
         with _heartbeat_lock:
             elapsed = time.time() - _last_heartbeat
-        if elapsed > HEARTBEAT_TIMEOUT and not _shutdown_started:
+        if _watchdog_should_exit(elapsed) and not _shutdown_started:
             _shutdown_started = True
             # Hard-Exit, damit alle Threads (inkl. Flask-Werkzeug) sicher
             # mit-beendet werden. sys.exit waere Flask-werkzeug-eaten.
@@ -232,14 +241,21 @@ def check_update():
             "latest": None,
             "download_url": None,
             "notes": None,
+            "auto_install": False,
         })
     import update
-    return jsonify(update.check_for_update(APP_VERSION))
+    info = update.check_for_update(APP_VERSION)
+    # Mac-App an beschreibbarem Ort: das Frontend laedt das Update still
+    # im Hintergrund, ohne Banner.
+    info["auto_install"] = update.mac_bundle_path() is not None
+    return jsonify(info)
 
 
 @app.route("/api/download-update", methods=["POST"])
 def download_update_route():
     """Lädt das neue Binary nach ~/Downloads/ (Fallback: Browser-Link).
+    Mac-App an beschreibbarem Ort: still bereitlegen, Tausch beim nächsten
+    Start (update.download_mac_update).
 
     Die Download-URL wird NICHT aus dem Request-Body uebernommen, sondern
     serverseitig aus dem validierten Manifest abgeleitet (Schutz gegen
@@ -267,7 +283,18 @@ def download_update_route():
                      "Schul-Homepage).",
         }), 400
 
-    return jsonify(update.download_update(url, expected_sha256=info.get("sha256")))
+    _update_busy.set()
+    try:
+        bundle = update.mac_bundle_path()
+        if bundle is not None:
+            # Mac still: pruefen, neben die App legen, Tausch beim naechsten Start
+            res = update.download_mac_update(
+                url, expected_sha256=info.get("sha256"), bundle=bundle)
+        else:
+            res = update.download_update(url, expected_sha256=info.get("sha256"))
+    finally:
+        _update_busy.clear()
+    return jsonify(res)
 
 
 @app.route("/<path:filename>")

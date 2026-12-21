@@ -181,6 +181,31 @@ def _alert(title: str, msg: str):
         print(f"[FEHLER] {title}: {msg}", file=sys.stderr)
 
 
+def _apply_pending_mac_update():
+    """Mac: liegt ein still geladenes Update bereit (update.stage_mac_update),
+    wird es jetzt getauscht und die neue Version per execv gestartet. Ohne
+    Update werden Reste des letzten Tauschs entfernt. Scheitert der Start der
+    neuen Version, kommt die alte zurueck. Wirft nie."""
+    try:
+        import update
+        bundle = update.mac_bundle_path()
+        if bundle is None:
+            return
+        exe = update.apply_staged_mac_update(bundle)
+        if exe is not None:
+            # Zwischen Tausch und execv nichts nachladen: das Bundle unter
+            # diesem Prozess ist schon das neue.
+            os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+            try:
+                os.execv(str(exe), [str(exe)] + sys.argv[1:])
+            except OSError:
+                os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
+                update.revert_mac_update(bundle)
+        update.cleanup_mac_update(bundle)
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
     # Falls vom Auto-Update ein .exe.old vom Vorlauf-Build noch herumliegt,
     # gleich beim Start aufräumen (best-effort, schlägt nie fehl).
@@ -196,6 +221,11 @@ if __name__ == "__main__":
     if not ok:
         _alert("Startfehler", reason)
         sys.exit(1)
+
+    # Mac: still geladenes Update einspielen (erst nach dem Port-Check, damit
+    # keine alte Instanz mehr aus dem Bundle laeuft, das getauscht wird).
+    if SYSTEM == "Darwin" and getattr(sys, "frozen", False):
+        _apply_pending_mac_update()
 
     # Flask-Server im Daemon-Thread starten
     threading.Thread(target=_run_flask, daemon=True).start()
