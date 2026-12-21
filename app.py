@@ -189,10 +189,11 @@ _heartbeat_lock   = threading.Lock()
 _last_heartbeat   = time.time() + 60   # 60s Initial-Karenz, falls Browser
                                        # erstmal noch laedt
 _shutdown_started = False
-# Gesetzt, solange ein Update laedt oder bereitgelegt wird. Der Watchdog
+# Gehalten, solange ein Update laedt oder bereitgelegt wird. Der Watchdog
 # wartet dann, sonst koennte ein geschlossener Tab den Vorgang mittendrin
-# abbrechen (haengende DMG, halbe Kopie).
-_update_busy      = threading.Event()
+# abbrechen (haengende DMG, halbe Kopie); ein zweiter Aufruf (Tab neu
+# geladen) wird abgewiesen statt parallel in denselben Ordner zu schreiben.
+_update_lock      = threading.Lock()
 
 
 @app.route("/api/heartbeat", methods=["POST"])
@@ -205,7 +206,7 @@ def heartbeat():
 
 def _watchdog_should_exit(elapsed: float) -> bool:
     """True, wenn der Browser zu lange schweigt und kein Update laeuft."""
-    return elapsed > HEARTBEAT_TIMEOUT and not _update_busy.is_set()
+    return elapsed > HEARTBEAT_TIMEOUT and not _update_lock.locked()
 
 
 def _watchdog_loop():
@@ -283,7 +284,9 @@ def download_update_route():
                      "Schul-Homepage).",
         }), 400
 
-    _update_busy.set()
+    if not _update_lock.acquire(blocking=False):
+        return jsonify({"ok": False, "busy": True,
+                        "error": "Update läuft bereits."})
     try:
         bundle = update.mac_bundle_path()
         if bundle is not None:
@@ -293,7 +296,7 @@ def download_update_route():
         else:
             res = update.download_update(url, expected_sha256=info.get("sha256"))
     finally:
-        _update_busy.clear()
+        _update_lock.release()
     return jsonify(res)
 
 

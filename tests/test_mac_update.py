@@ -347,7 +347,7 @@ def test_download_route_uses_mac_staging(monkeypatch, frozen, tmp_path):
 
     def fake_mac(u, *, expected_sha256=None, bundle=None):
         seen.update(url=u, sha=expected_sha256, bundle=bundle,
-                    busy=app._update_busy.is_set())
+                    busy=app._update_lock.locked())
         return {"ok": True, "installed": True, "path": str(bundle)}
 
     monkeypatch.setattr(update, "download_mac_update", fake_mac)
@@ -355,17 +355,17 @@ def test_download_route_uses_mac_staging(monkeypatch, frozen, tmp_path):
     assert res["installed"] is True
     assert seen == {"url": url, "sha": "ab", "bundle": tmp_path / "X.app",
                     "busy": True}
-    assert not app._update_busy.is_set()
+    assert not app._update_lock.locked()
 
 
 def test_watchdog_waits_while_update_runs():
     import app
     assert app._watchdog_should_exit(app.HEARTBEAT_TIMEOUT + 1) is True
-    app._update_busy.set()
+    app._update_lock.acquire()
     try:
         assert app._watchdog_should_exit(app.HEARTBEAT_TIMEOUT + 1) is False
     finally:
-        app._update_busy.clear()
+        app._update_lock.release()
     assert app._watchdog_should_exit(1) is False
 
 
@@ -409,3 +409,23 @@ def test_launcher_cleans_up_when_nothing_pending(monkeypatch, tmp_path):
     monkeypatch.setattr(update, "cleanup_mac_update", lambda b: cleaned.append(b))
     launcher._apply_pending_mac_update()
     assert cleaned == [tmp_path / "X.app"]
+
+
+def test_download_route_refuses_second_parallel_update(monkeypatch, frozen, tmp_path):
+    # Tab neu geladen, waehrend das stille Update noch laeuft: kein zweiter
+    # Download in denselben Zwischenordner.
+    import app
+    url = "https://www.schiller-offenburg.de/classmatcher/X-v9.9.9.dmg"
+    monkeypatch.setattr(update, "check_for_update", lambda v: {
+        "update_available": True, "download_url": url, "sha256": "ab"})
+    monkeypatch.setattr(update, "mac_bundle_path", lambda: tmp_path / "X.app")
+    called = []
+    monkeypatch.setattr(update, "download_mac_update",
+                        lambda *a, **k: called.append(1))
+    assert app._update_lock.acquire(blocking=False)
+    try:
+        res = app.app.test_client().post("/api/download-update").get_json()
+    finally:
+        app._update_lock.release()
+    assert res["ok"] is False and res["busy"] is True
+    assert called == []

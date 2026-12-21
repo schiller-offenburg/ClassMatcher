@@ -1306,7 +1306,7 @@ async function checkForUpdate() {
     } catch {
       res = { ok: false, fallback_url: info.download_url };
     }
-    if (res.ok && res.installed) return;
+    if ((res.ok && res.installed) || res.busy) return;
     showUpdateBanner(info, res);
     return;
   }
