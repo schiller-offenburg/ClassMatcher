@@ -472,7 +472,8 @@ URL = "https://www.schiller-offenburg.de/classmatcher/X-v9.9.9.dmg"
 def frozen(monkeypatch):
     import app
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(app, "_mac_auto_result", None)
+    monkeypatch.setattr(app, "_auto_result", None)
+    monkeypatch.setattr(update, "linux_binary_path", lambda: None)
     return app
 
 

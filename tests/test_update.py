@@ -54,13 +54,15 @@ def test_update_available():
             "version": "1.5.6",
             "win_url": "https://x/win.exe",
             "mac_url": "https://x/mac.dmg",
+            "linux_url": "https://x/linux",
             "notes": "neu",
         },
         _config=lambda: {},
     )
     assert res["update_available"] is True
     assert res["latest"] == "1.5.6"
-    assert res["download_url"] in ("https://x/win.exe", "https://x/mac.dmg")
+    assert res["download_url"] in ("https://x/win.exe", "https://x/mac.dmg",
+                                   "https://x/linux")
     assert res["notes"] == "neu"
 
 
@@ -68,7 +70,7 @@ def test_update_available():
 def test_no_update_when_equal():
     res = update.check_for_update(
         "1.5.6",
-        _fetcher=lambda cfg: {"version": "1.5.6", "win_url": "u", "mac_url": "u"},
+        _fetcher=lambda cfg: {"version": "1.5.6", "win_url": "u", "mac_url": "u", "linux_url": "u"},
         _config=lambda: {},
     )
     assert res["update_available"] is False
@@ -78,7 +80,7 @@ def test_no_update_when_equal():
 def test_no_update_when_server_is_older():
     res = update.check_for_update(
         "1.5.6",
-        _fetcher=lambda cfg: {"version": "1.5.5", "win_url": "u", "mac_url": "u"},
+        _fetcher=lambda cfg: {"version": "1.5.5", "win_url": "u", "mac_url": "u", "linux_url": "u"},
         _config=lambda: {},
     )
     assert res["update_available"] is False
@@ -98,7 +100,7 @@ def test_fetcher_error_is_graceful():
 def test_broken_server_version_is_graceful():
     res = update.check_for_update(
         "1.5.5",
-        _fetcher=lambda cfg: {"version": "kaputt", "win_url": "u", "mac_url": "u"},
+        _fetcher=lambda cfg: {"version": "kaputt", "win_url": "u", "mac_url": "u", "linux_url": "u"},
         _config=lambda: {},
     )
     assert res["update_available"] is False
@@ -108,7 +110,7 @@ def test_broken_server_version_is_graceful():
 def test_update_check_off_disables():
     res = update.check_for_update(
         "1.5.5",
-        _fetcher=lambda cfg: {"version": "9.9.9", "win_url": "u", "mac_url": "u"},
+        _fetcher=lambda cfg: {"version": "9.9.9", "win_url": "u", "mac_url": "u", "linux_url": "u"},
         _config=lambda: {"update_check": "off"},
     )
     assert res["update_available"] is False
@@ -256,7 +258,7 @@ def test_check_for_update_logs_success_heartbeat():
         try:
             update.check_for_update(
                 "1.5.5",
-                _fetcher=lambda cfg: {"version": "1.6.0", "win_url": "u", "mac_url": "u"},
+                _fetcher=lambda cfg: {"version": "1.6.0", "win_url": "u", "mac_url": "u", "linux_url": "u"},
                 _config=lambda: {})
         finally:
             update._LOG_PATH = orig

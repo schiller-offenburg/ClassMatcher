@@ -196,7 +196,7 @@ _shutdown_started = False
 _update_lock      = threading.Lock()
 UPDATE_GRACE      = 300  # Sekunden, so lange wartet der Watchdog hoechstens
                          # zusaetzlich auf ein laufendes Update
-_mac_auto_result  = None  # (latest, Ergebnis) des stillen Mac-Updates dieser
+_auto_result  = None  # (latest, Ergebnis) des stillen Mac-Updates dieser
                           # Sitzung: ein neu geladener Tab laedt nicht erneut
 
 
@@ -256,9 +256,10 @@ def check_update():
         })
     import update
     info = update.check_for_update(APP_VERSION)
-    # Mac-App an beschreibbarem Ort: das Frontend laedt das Update still
-    # im Hintergrund, ohne Banner.
-    info["auto_install"] = update.mac_bundle_path() is not None
+    # Mac-App bzw. Linux-Programm an beschreibbarem Ort: das Frontend laedt
+    # das Update still im Hintergrund, ohne Banner.
+    info["auto_install"] = (update.mac_bundle_path() is not None
+                            or update.linux_binary_path() is not None)
     return jsonify(info)
 
 
@@ -266,7 +267,8 @@ def check_update():
 def download_update_route():
     """Lädt das neue Binary nach ~/Downloads/ (Fallback: Browser-Link).
     Mac-App an beschreibbarem Ort: still bereitlegen, Tausch beim nächsten
-    Start (update.download_mac_update).
+    Start (update.download_mac_update). Linux-Programm an beschreibbarem
+    Ort: still ersetzen (update.download_linux_update).
 
     Die Download-URL wird NICHT aus dem Request-Body uebernommen, sondern
     serverseitig aus dem validierten Manifest abgeleitet (Schutz gegen
@@ -294,24 +296,32 @@ def download_update_route():
                      "Schul-Homepage).",
         }), 400
 
-    global _mac_auto_result
+    global _auto_result
     if not _update_lock.acquire(blocking=False):
         return jsonify({"ok": False, "busy": True, "fallback_url": url,
                         "error": "Update läuft bereits."})
     try:
         bundle = update.mac_bundle_path()
-        if bundle is not None:
-            # Mac still: pruefen, neben die App legen, Tausch beim naechsten
-            # Start. Schon erledigt in dieser Sitzung: Ergebnis wiederholen.
-            if _mac_auto_result and _mac_auto_result[0] == info.get("latest"):
-                return jsonify(_mac_auto_result[1])
-            res = update.download_mac_update(
-                url, expected_sha256=info.get("sha256"), bundle=bundle,
-                current_version=APP_VERSION)
-            if res.get("ok"):
-                _mac_auto_result = (info.get("latest"), res)
-        else:
+        binary = None if bundle is not None else update.linux_binary_path()
+        if bundle is None and binary is None:
             res = update.download_update(url, expected_sha256=info.get("sha256"))
+        elif _auto_result and _auto_result[0] == info.get("latest"):
+            # Stilles Update in dieser Sitzung schon erledigt (Tab neu
+            # geladen): Ergebnis wiederholen statt erneut laden.
+            return jsonify(_auto_result[1])
+        else:
+            if bundle is not None:
+                # Mac: pruefen, neben die App legen, Tausch beim naechsten Start.
+                res = update.download_mac_update(
+                    url, expected_sha256=info.get("sha256"), bundle=bundle,
+                    current_version=APP_VERSION)
+            else:
+                # Linux: pruefen und die Programmdatei sofort ersetzen.
+                res = update.download_linux_update(
+                    url, expected_sha256=info.get("sha256"), binary=binary,
+                    current_version=APP_VERSION, latest=info.get("latest"))
+            if res.get("ok"):
+                _auto_result = (info.get("latest"), res)
     finally:
         _update_lock.release()
     return jsonify(res)

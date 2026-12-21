@@ -5,6 +5,7 @@ Läuft auf macOS (Dock) und Windows (Taskleiste / Tray).
 """
 import os
 import platform
+import shutil
 import socket
 import subprocess
 import sys
@@ -23,6 +24,30 @@ else:
 
 os.chdir(BASE_DIR)
 sys.path.insert(0, BASE_DIR)
+
+
+def _handle_version_flag(argv):
+    """"--version": Version ausgeben und beenden. Das Linux-Update startet
+    die neu geladene Datei so, bevor es sie einspielt; dabei werden app und
+    Flask wirklich importiert, ein kaputtes Bundle faellt also auf."""
+    if len(argv) > 1 and argv[1] == "--version":
+        import app as flask_app
+        print(flask_app.APP_VERSION, flush=True)
+        sys.exit(0)
+
+
+def _restore_linux_env():
+    """Linux-Bundle: der PyInstaller-Bootloader setzt LD_LIBRARY_PATH auf
+    den Entpack-Ordner. Die App selbst hat ihre Bibliotheken da schon
+    geladen; Browser, xdg-open und notify-send sollen dagegen die des
+    Systems nehmen, sonst starten sie nicht oder stuerzen ab."""
+    if not getattr(sys, "frozen", False):
+        return
+    orig = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    if orig is not None:
+        os.environ["LD_LIBRARY_PATH"] = orig
+    else:
+        os.environ.pop("LD_LIBRARY_PATH", None)
 
 
 def _skip_reverse_dns():
@@ -175,6 +200,10 @@ def _notify(msg: str):
                  f'display notification "{msg}" with title "Schiller-Klassen-Mixer"'],
                 capture_output=True
             )
+        elif SYSTEM == "Linux":
+            subprocess.Popen(["notify-send", "Schiller-Klassen-Mixer", msg],
+                             stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
         # Windows: keine native API ohne Drittbibliothek – stillschweigend ignorieren
     except Exception:
         pass
@@ -196,6 +225,14 @@ def _alert(title: str, msg: str):
             ctypes.windll.user32.MessageBoxW(0, msg, title, 0x10)
         else:
             print(f"[FEHLER] {title}: {msg}", file=sys.stderr)
+            # Linux: aus dem Menue gestartet gibt es kein Terminal. Erstes
+            # vorhandenes Dialogprogramm nehmen.
+            for cmd in (["zenity", "--error", "--title", title, "--text", msg],
+                        ["kdialog", "--title", title, "--error", msg],
+                        ["notify-send", "-u", "critical", title, msg]):
+                if shutil.which(cmd[0]):
+                    subprocess.run(cmd, capture_output=True)
+                    break
     except Exception:
         print(f"[FEHLER] {title}: {msg}", file=sys.stderr)
 
@@ -254,6 +291,10 @@ def _fallback_to_previous_mac_version():
 
 
 if __name__ == "__main__":
+    _handle_version_flag(sys.argv)
+    if SYSTEM == "Linux":
+        _restore_linux_env()
+
     # Falls vom Auto-Update ein .exe.old vom Vorlauf-Build noch herumliegt,
     # gleich beim Start aufräumen (best-effort, schlägt nie fehl).
     try:
@@ -286,6 +327,14 @@ if __name__ == "__main__":
     webbrowser.open(f"http://localhost:{PORT}")
     if SYSTEM == "Darwin" and getattr(sys, "frozen", False):
         _finish_mac_update()
+    if SYSTEM == "Linux" and getattr(sys, "frozen", False):
+        # Ins Programmmenue eintragen (bzw. Pfad nachziehen, wenn die Datei
+        # verschoben wurde). Best-effort.
+        try:
+            import update as _update
+            _update.install_linux_desktop_entry(sys.executable)
+        except Exception:
+            pass
     _notify("Bereit – zum Beenden das Programm schließen.")
 
     # Hauptthread blockieren (hält den Daemon-Thread am Leben)

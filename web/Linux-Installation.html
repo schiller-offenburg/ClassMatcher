@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<!-- Diese Seite wird vom CI (build.yml, publish-Job) aus dem Repo-Template web/Linux-Installation.html gerendert (Version und Datum werden vom CI eingesetzt) und bei jedem Release auf Mittwald hochgeladen. NICHT die Live-Seite direkt bearbeiten, sondern dieses Template, sonst geht die Aenderung beim naechsten Release verloren. -->
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Schiller-Klassen-Mixer · Installation unter Linux</title>
+<meta name="description" content="Schiller-Klassen-Mixer für Linux: eine einzelne Programmdatei, keine Root-Rechte erforderlich. Aktuelle Version __VERSION__." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --petrol: #004058;
+  --petrol-dark: #002c3e;
+  --gold: #ffd566;
+  --gold-soft: rgba(255, 213, 102, 0.18);
+  --bg: #f4f0e8;
+  --bg-grad: #ece6da;
+  --text: #1a1a1a;
+  --muted: #6b6b6b;
+  --card: #ffffff;
+  --card-border: rgba(0, 64, 88, 0.12);
+  --code-bg: #f1f5f9;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: "Plus Jakarta Sans", system-ui, "Segoe UI", -apple-system, sans-serif;
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg-grad) 100%);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.55;
+}
+.hero {
+  background: var(--petrol);
+  color: white;
+  padding: 4rem 1.5rem 5rem;
+  text-align: center;
+}
+.hero h1 {
+  margin: 0 0 0.6rem;
+  font-size: clamp(2rem, 4.5vw, 3.1rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.hero .sub {
+  margin: 0 auto;
+  font-size: 1.1rem;
+  opacity: 0.86;
+  max-width: 40rem;
+}
+.hero .version-pill {
+  display: inline-block;
+  margin-top: 1.6rem;
+  padding: 0.45rem 1.1rem;
+  background: var(--gold);
+  color: var(--petrol-dark);
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.container {
+  max-width: 760px;
+  margin: -3.5rem auto 0;
+  padding: 0 1.5rem 4rem;
+  width: 100%;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 1.9rem 2rem;
+  box-shadow: 0 14px 38px rgba(0, 64, 88, 0.09);
+  margin-bottom: 1.4rem;
+}
+.card.primary { border-color: var(--gold); }
+.card .step {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  margin-bottom: 0.4rem;
+}
+.card h2 {
+  margin: 0 0 0.9rem;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--petrol);
+  letter-spacing: -0.01em;
+}
+.card p { margin: 0.5rem 0; color: #333; }
+.card ol, .card ul { margin: 0.6rem 0 0.6rem 1.4rem; padding: 0; }
+.card li { margin: 0.45rem 0; }
+.download-wrap { text-align: center; margin: 1rem 0 0.4rem; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.95rem 1.5rem;
+  background: var(--petrol);
+  color: white;
+  border-radius: 10px;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 1rem;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+.btn:hover { background: var(--petrol-dark); }
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--gold); color: var(--petrol-dark); }
+.btn-primary:hover { background: var(--gold); filter: brightness(0.95); }
+code {
+  font-family: "Cascadia Code", "Consolas", "Menlo", monospace;
+  background: var(--code-bg);
+  padding: 0.12em 0.5em;
+  border-radius: 4px;
+  font-size: 0.92em;
+}
+.note {
+  background: var(--gold-soft);
+  border-left: 4px solid var(--gold);
+  border-radius: 10px;
+  padding: 1.2rem 1.4rem;
+  margin: 1rem 0;
+  font-size: 0.95rem;
+}
+.note strong { color: var(--petrol); }
+.case { margin: 1.6rem 0 1rem; }
+.case h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  color: var(--petrol);
+  letter-spacing: -0.01em;
+}
+.case h3 .case-tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: white;
+  background: var(--petrol);
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  margin-right: 0.5rem;
+  vertical-align: 0.1em;
+}
+a.inline-link { color: var(--petrol); }
+footer {
+  margin-top: auto;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  border-top: 1px solid rgba(0, 64, 88, 0.08);
+}
+pre {
+  font-family: "Cascadia Code", "Consolas", "Menlo", monospace;
+  background: var(--code-bg);
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
+  font-size: 0.88rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+</style>
+</head>
+<body>
+
+<section class="hero">
+  <h1>Schiller-Klassen-Mixer unter Linux installieren</h1>
+  <p class="sub">Eine einzelne Programmdatei für 64-Bit-Linux. Ohne Paketverwaltung und ohne Root-Rechte.</p>
+  <span class="version-pill">Aktuelle Version __VERSION__</span>
+</section>
+
+<main class="container">
+
+  <article class="card primary">
+    <span class="step">Schritt 1</span>
+    <h2>App mit drei Befehlen installieren</h2>
+    <div class="note" style="margin-bottom: 0.4rem;">
+      <strong>Wichtig vorab:</strong> Die App läuft komplett auf deinem Rechner. Es werden keine Daten ins Internet übertragen. Die einzigen Internet-Zugriffe sind ein gelegentlicher Check auf neuere Versionen und der Download dieser neueren Version.
+    </div>
+    <p>Öffne ein Terminal und füge diese drei Zeilen ein:</p>
+<pre>mkdir -p ~/.local/bin
+curl -fL -o ~/.local/bin/Schiller-Klassen-Mixer https://www.schiller-offenburg.de/classmatcher/Schiller-Klassen-Mixer-v__VERSION__-linux
+chmod +x ~/.local/bin/Schiller-Klassen-Mixer</pre>
+    <p>Fehlt <code>curl</code>, geht statt der zweiten Zeile auch <code>wget -O ~/.local/bin/Schiller-Klassen-Mixer</code> mit derselben Adresse.</p>
+  </article>
+
+  <article class="card">
+    <span class="step">Schritt 2</span>
+    <h2>App zum ersten Mal starten</h2>
+<pre>~/.local/bin/Schiller-Klassen-Mixer</pre>
+    <p>Nach ein, zwei Sekunden öffnet sich dein Browser mit der Adresse <code>http://localhost:5001</code>.</p>
+    <p>Beim ersten Start trägt sich die App selbst ins Programmmenü ein. Ab dann findest du sie dort als <strong>Schiller-Klassen-Mixer</strong> und brauchst das Terminal nicht mehr.</p>
+  </article>
+
+  <article class="card">
+    <h2>Ohne Terminal</h2>
+    <div class="download-wrap">
+      <a class="btn btn-primary" href="https://www.schiller-offenburg.de/classmatcher/Schiller-Klassen-Mixer-v__VERSION__-linux" download>
+        Schiller-Klassen-Mixer für Linux herunterladen
+      </a>
+    </div>
+    <ol>
+      <li>Verschieb die Datei aus <strong>Downloads</strong> in einen eigenen Ordner, zum Beispiel <code>Programme</code> in deinem persönlichen Ordner.</li>
+      <li>Rechtsklick auf die Datei, <strong>Eigenschaften</strong>, Reiter <strong>Berechtigungen</strong>: das Häkchen bei <strong>„Als Programm ausführen“</strong> (GNOME, Cinnamon) bzw. <strong>„Ausführbar“</strong> (KDE) setzen.</li>
+      <li>Doppelklick auf die Datei. Fragt der Dateimanager nach, <strong>„Ausführen“</strong> wählen.</li>
+    </ol>
+  </article>
+
+  <article class="card">
+    <h2>Was passiert beim Start?</h2>
+    <p>Sobald die App läuft, öffnet sich ein Browser-Tab mit <code>http://localhost:5001</code>. Das sieht aus wie eine Website, ist aber keine: der Rechner spricht hier nur mit sich selbst.</p>
+    <p>Zum Beenden schließt du den Browser-Tab. Die App beendet sich nach etwa 30 Sekunden von selbst, es bleibt kein Hintergrund-Prozess liegen.</p>
+  </article>
+
+  <div class="note">
+    <strong>Automatische Updates:</strong> Beim Start prüft die App selbständig auf neuere Versionen. Gibt es eine, lädt sie sie still im Hintergrund, prüft sie und legt sie an die Stelle der alten Datei. Beim nächsten Start läuft die neue Version. Das klappt, solange die Datei in einem Ordner liegt, in den du schreiben darfst (bei <code>~/.local/bin</code> ist das so). Nur wenn das nicht geht, erscheint oben ein Banner mit einem Download-Link.
+  </div>
+
+  <article class="card">
+    <h2>Voraussetzungen</h2>
+    <ul>
+      <li>64-Bit-Linux auf einem Intel- oder AMD-Prozessor (x86-64). Für ARM-Rechner wie den Raspberry Pi gibt es keine Fassung.</li>
+      <li>Ein aktuelles System: Ubuntu 22.04 oder neuer, Linux Mint 21 oder neuer, Debian 12 oder neuer, Fedora, openSUSE, Arch oder Gentoo in aktuellem Stand.</li>
+      <li>Ein Browser, der als Standard eingestellt ist.</li>
+    </ul>
+  </article>
+
+  <article class="card">
+    <h2>Was tun, wenn nichts klappt?</h2>
+    <p>Starte die App einmal im Terminal (Schritt 2). Dort steht dann, woran es hängt. Schreib <a class="inline-link" href="mailto:m.czernohous@schigy-og.de?subject=Klassen-Mixer%20unter%20Linux%20installieren">Marek</a>, am besten mit:</p>
+    <ul>
+      <li>der <strong>Ausgabe im Terminal</strong> (markieren, kopieren, in die Mail einfügen),</li>
+      <li>deinem System: die Ausgabe von <code>cat /etc/os-release</code>,</li>
+      <li>dem Punkt der Anleitung, an dem du hängst.</li>
+    </ul>
+  </article>
+
+</main>
+
+<footer>
+  Schiller-Gymnasium Offenburg · gepflegt von M. Czernohous · Stand __DATE__
+</footer>
+
+</body>
+</html>

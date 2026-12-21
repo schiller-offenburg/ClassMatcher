@@ -5,6 +5,8 @@ Auf Windows zusätzlich: tauscht die laufende EXE direkt am Speicherort
 gegen die neue aus (Windows erlaubt Umbenennen der laufenden .exe).
 Auf dem Mac still: die neue App wird geprüft (Signatur des Schulteams)
 neben die laufende gelegt und beim nächsten Start getauscht.
+Unter Linux still: die neue Programmdatei wird geprüft (Prüfsumme,
+"--version") und ersetzt die laufende sofort; aktiv beim nächsten Start.
 Reines stdlib, keine zusätzliche Dependency. Jeder Netz- oder IO-Fehler
 ist gnädig: der Check liefert dann einfach "kein Update", die App läuft
 normal weiter.
@@ -128,6 +130,17 @@ def _fetch_manifest(cfg: dict) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _manifest_keys(system: str) -> tuple:
+    """(URL-Schluessel, Hash-Schluessel) in version.json je Plattform. Fehlt
+    der Eintrag der eigenen Plattform, gibt es kein Update (nie die Datei
+    einer anderen Plattform anbieten)."""
+    if system == "Darwin":
+        return "mac_url", "mac_sha256"
+    if system == "Linux":
+        return "linux_url", "linux_sha256"
+    return "win_url", "sha256"
+
+
 def check_for_update(current_version: str, *,
                      _fetcher=_fetch_manifest,
                      _config=_read_local_config) -> dict:
@@ -148,7 +161,8 @@ def check_for_update(current_version: str, *,
     try:
         manifest = _fetcher(cfg)
         latest = str(manifest["version"])
-        url = manifest["mac_url" if platform.system() == "Darwin" else "win_url"]
+        url_key, sha_key = _manifest_keys(platform.system())
+        url = manifest.get(url_key)
     except Exception as _e:
         # Diagnose-Log (best-effort): wird gebraucht, solange Auto-Update auf
         # manchen Schul-PCs noch nicht klappt. Schreibt nach _LOG_PATH (System-
@@ -162,6 +176,11 @@ def check_for_update(current_version: str, *,
     result["notes"] = manifest.get("notes")
 
     cur, new = _parse_version(current_version), _parse_version(latest)
+    if not url:
+        # Fuer diese Plattform gibt es (noch) keine Datei im Manifest.
+        _log_update(f"[check_for_update] kein {url_key} im Manifest "
+                    f"(latest={latest}), kein Update.")
+        return result
     if cur and new and new > cur:
         result["update_available"] = True
         result["download_url"] = url
@@ -171,7 +190,6 @@ def check_for_update(current_version: str, *,
         # anderen: der Windows-sha256 ist nie ein gueltiger DMG-Hash (und
         # umgekehrt). Fehlt der passende Hash, bleibt sha256=None und
         # download_update warnt + uebernimmt ohne Integritaetspruefung.
-        sha_key = "mac_sha256" if platform.system() == "Darwin" else "sha256"
         sha = manifest.get(sha_key)
         result["sha256"] = str(sha) if sha else None
     # Erfolgs-Heartbeat: macht auf Schul-PCs sichtbar, dass ueberhaupt geprueft
@@ -659,3 +677,173 @@ def download_mac_update(download_url: str, *, expected_sha256=None, bundle,
         return {"ok": False, "fallback_url": download_url}
     finally:
         _rmtree(cache)
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Linux: stilles Selbst-Update und Menueeintrag
+# ──────────────────────────────────────────────────────────────────────────
+# Die Linux-Fassung ist eine einzelne Programmdatei (PyInstaller-Onefile).
+# Sie entpackt sich beim Start in einen eigenen Temp-Ordner und braucht die
+# Datei danach nicht mehr. Deshalb darf sie im laufenden Betrieb ersetzt
+# werden: die neue Datei wird neben der alten geladen, per Pruefsumme und
+# "--version" geprueft und mit os.replace atomar an ihren Platz gelegt. Beim
+# naechsten Start laeuft die neue Version.
+
+_LINUX_UPDATE_DIR = ".Schiller-Klassen-Mixer-Update"  # versteckt, neben dem Programm
+_LINUX_VERSION_TIMEOUT = 60  # Sekunden fuer "--version" der neuen Datei
+LINUX_DESKTOP_ID = "schiller-klassen-mixer"
+
+
+def child_env(*, frozen=None) -> dict:
+    """Umgebung fuer Programme, die die App startet. Im PyInstaller-Bundle
+    zeigt LD_LIBRARY_PATH auf den Entpack-Ordner der App; fremde Programme
+    (Browser, xdg-open, die neue Fassung) sollen die System-Bibliotheken
+    laden. Der Bootloader legt den urspruenglichen Wert in
+    LD_LIBRARY_PATH_ORIG ab."""
+    env = dict(os.environ)
+    if frozen is None:
+        frozen = getattr(sys, "frozen", False)
+    if frozen:
+        orig = env.pop("LD_LIBRARY_PATH_ORIG", None)
+        if orig is not None:
+            env["LD_LIBRARY_PATH"] = orig
+        else:
+            env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+
+def linux_binary_path(*, _system=platform.system, _frozen=None, _executable=None):
+    """Pfad der laufenden Linux-Programmdatei, wenn sie sich selbst
+    ersetzen darf (eingefroren, Ordner beschreibbar). Sonst None: dann
+    bleibt es beim Banner mit Download-Link."""
+    if _system() != "Linux":
+        return None
+    frozen = getattr(sys, "frozen", False) if _frozen is None else _frozen
+    if not frozen:
+        return None
+    try:
+        exe = Path(_executable or sys.executable).resolve()
+    except OSError:
+        return None
+    if not exe.is_file() or not os.access(exe.parent, os.W_OK | os.X_OK):
+        return None
+    return exe
+
+
+def _binary_version(path) -> tuple:
+    """Version, die ein Programm auf "--version" meldet; () bei Fehler.
+    Startet mit frischer PyInstaller-Umgebung, sonst wuerde die neue Datei
+    den Entpack-Ordner der laufenden App mitbenutzen."""
+    env = child_env()
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    try:
+        out = subprocess.run([str(path), "--version"], capture_output=True,
+                             text=True, timeout=_LINUX_VERSION_TIMEOUT, env=env)
+    except (OSError, subprocess.SubprocessError) as e:
+        _log_update(f"[linux] {path} --version: {type(e).__name__}: {e}")
+        return ()
+    if out.returncode != 0:
+        _log_update(f"[linux] {path} --version rc={out.returncode}: "
+                    f"{(out.stderr or '').strip()[-300:]}")
+        return ()
+    lines = (out.stdout or "").strip().splitlines()
+    return _parse_version(lines[-1].strip()) if lines else ()
+
+
+def download_linux_update(download_url: str, *, expected_sha256=None, binary,
+                          current_version, latest, _download=download_update,
+                          _version=_binary_version, _replace=os.replace) -> dict:
+    """Stiller Linux-Weg: neue Programmdatei neben die laufende laden,
+    pruefen und atomar ersetzen.
+
+    Geprueft wird die Pruefsumme aus version.json (Pflicht, sonst kein
+    Tausch) und ob die neue Datei startet und genau die angekuendigte, neuere
+    Version meldet. Rueckgabe wie download_update; bei jedem Problem
+    {ok: False, fallback_url}, die laufende Datei bleibt dann unberuehrt."""
+    fail = {"ok": False, "fallback_url": download_url}
+    if not expected_sha256:
+        _log_update("[linux] kein linux_sha256 im Manifest, Update verworfen.")
+        return fail
+    binary = Path(binary)
+    want = _parse_version(latest)
+    cache = binary.parent / _LINUX_UPDATE_DIR
+
+    def install(new_file) -> bool:
+        new_file = Path(new_file)
+        new_file.chmod(0o755)
+        got = _version(new_file)
+        if not got or got != want or got <= _parse_version(current_version):
+            _log_update(f"[linux] neue Datei meldet {got or 'nichts'}, erwartet "
+                        f"{latest} (laufend {current_version}), Update verworfen.")
+            return False
+        _replace(new_file, binary)
+        _log_update(f"[linux] Update eingespielt: {binary} ({latest})")
+        return True
+
+    try:
+        _rmtree(cache)
+        cache.mkdir(parents=True)
+        res = _download(download_url, expected_sha256=expected_sha256,
+                        _target_dir=cache, _installer=install)
+        if not res.get("ok"):
+            return res
+        if not res.get("installed"):
+            return fail
+        return {"ok": True, "installed": True, "path": str(binary)}
+    except Exception as e:  # noqa: BLE001
+        _log_update(f"[linux] download_linux_update: {type(e).__name__}: {e}")
+        return fail
+    finally:
+        _rmtree(cache)
+
+
+def _desktop_exec_quote(path) -> str:
+    """Exec-Wert nach der Desktop-Entry-Spezifikation: in Anfuehrungszeichen,
+    darin " ` $ und \\ mit Backslash; die Datei selbst escapet Backslashes
+    noch einmal."""
+    inner = "".join("\\" + c if c in '"`$\\' else c for c in str(path))
+    return '"' + inner.replace("\\", "\\\\") + '"'
+
+
+def install_linux_desktop_entry(binary, *, _home=None, _icon=None) -> bool:
+    """Traegt die App ins Programmmenue ein (XDG, nur fuer den Nutzer).
+    Zeigt der Eintrag schon auf diese Datei, passiert nichts. True, wenn
+    etwas geschrieben wurde; wirft nie."""
+    try:
+        home = Path(_home) if _home is not None else Path.home()
+        apps = home / ".local" / "share" / "applications"
+        icons = home / ".local" / "share" / "icons" / "hicolor" / "256x256" / "apps"
+        icon_src = Path(_icon) if _icon is not None else _bundled_icon()
+        icon_dst = icons / f"{LINUX_DESKTOP_ID}.png"
+        if icon_src is not None and icon_src.is_file():
+            icons.mkdir(parents=True, exist_ok=True)
+            if not icon_dst.exists() or icon_dst.read_bytes() != icon_src.read_bytes():
+                shutil.copyfile(icon_src, icon_dst)
+        text = ("[Desktop Entry]\n"
+                "Type=Application\n"
+                "Name=Schiller-Klassen-Mixer\n"
+                "Comment=Klassen aus Freundeswünschen zusammenstellen\n"
+                f"Exec={_desktop_exec_quote(binary)}\n"
+                + (f"Icon={icon_dst}\n" if icon_dst.exists() else "")
+                + "Terminal=false\n"
+                "Categories=Office;Education;\n")
+        entry = apps / f"{LINUX_DESKTOP_ID}.desktop"
+        if entry.exists() and entry.read_text(encoding="utf-8") == text:
+            return False
+        apps.mkdir(parents=True, exist_ok=True)
+        tmp = entry.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(entry)
+        return True
+    except Exception as e:  # noqa: BLE001
+        _log_update(f"[linux] Menueeintrag: {type(e).__name__}: {e}")
+        return False
+
+
+def _bundled_icon():
+    """Symbol aus dem Bundle: quadratisch aus der CI (icon/), sonst das Logo."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    for rel in ("icon/schiller-klassen-mixer.png", "static/logo.png"):
+        if (base / rel).is_file():
+            return base / rel
+    return None

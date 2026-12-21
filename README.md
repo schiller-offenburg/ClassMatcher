@@ -39,6 +39,7 @@ matcher.py                        ← CSV-Parsing, Fuzzy-Matching,
 | `build_dmg.sh` | Baut lokal ein unsigniertes macOS-App-Bundle + DMG (Testzwecke) |
 | `macos/notarisieren.sh` | CI: Notarisierung bei Apple + Ticket anheften |
 | `build_windows.bat` | Erstellt Windows-Standalone via PyInstaller |
+| `build_linux.sh` | Baut die Linux-Fassung als einzelne Programmdatei (`dist/Schiller-Klassen-Mixer`) |
 | `Schiller-Klassen-Mixer.spec` | PyInstaller-Spec |
 
 ## Lokal starten (Entwicklung)
@@ -82,6 +83,18 @@ per Rechtsklick → Öffnen).
 ```cmd
 build_windows.bat
 ```
+
+### Linux
+```bash
+./build_linux.sh            # braucht flask, pyinstaller, certifi (Pillow fuers Menuesymbol)
+```
+Die offizielle Datei baut die CI auf Ubuntu 22.04 (glibc 2.35), damit sie auch
+auf aelteren Systemen startet. Die Probe `tests/linux_update_probe.py` prueft
+das echte Programm samt stillem Update (zwei Builds, der zweite mit
+`APP_VERSION 99.0.0`). Die App ersetzt ihre eigene Datei im laufenden
+Betrieb, traegt sich beim ersten Start ins Programmmenue ein
+(`~/.local/share/applications`) und zieht den Eintrag nach, wenn die Datei
+verschoben wurde.
 
 ## CSV-Format
 

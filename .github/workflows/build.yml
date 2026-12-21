@@ -1,4 +1,4 @@
-name: Build (macOS + Windows)
+name: Build (macOS + Windows + Linux)
 
 on:
   push:
@@ -325,6 +325,62 @@ jobs:
           path: dist/Schiller-Klassen-Mixer-v${{ steps.ver.outputs.version }}.exe
           retention-days: 90
 
+  build-linux:
+    # Aelteres Ubuntu als Bauumgebung: die Programmdatei laeuft auf Systemen
+    # mit mindestens der glibc, gegen die sie gebaut wurde (22.04: 2.35).
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Abhängigkeiten installieren
+        run: pip install flask pyinstaller pillow certifi
+
+      - name: App-Version auslesen
+        id: ver
+        run: |
+          V=$(sed -n 's/^APP_VERSION = "\([^"]*\)".*/\1/p' app.py | head -1)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "App-Version: $V"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]] && [ "$V" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::APP_VERSION ($V) stimmt nicht mit dem Tag (${GITHUB_REF_NAME#v}) ueberein. Release abgebrochen."
+            exit 1
+          fi
+
+      - name: PyInstaller-Build (eine Programmdatei)
+        run: ./build_linux.sh python
+
+      - name: Mindest-glibc anzeigen
+        run: |
+          echo "Hoechste benoetigte glibc-Version des Bootloaders:"
+          objdump -T dist/Schiller-Klassen-Mixer | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+
+      - name: Zweiter Build mit Version 99.0.0 (nur fuer die Probe)
+        run: |
+          B="$RUNNER_TEMP/b-src"
+          mkdir -p "$B"
+          git ls-files -z | xargs -0 cp --parents -t "$B"
+          sed -i 's/^APP_VERSION = "[^"]*"/APP_VERSION = "99.0.0"/' "$B/app.py"
+          (cd "$B" && ./build_linux.sh python)
+
+      - name: Probe (Start, Browser, Menueeintrag, stilles Update)
+        run: python -I tests/linux_update_probe.py dist/Schiller-Klassen-Mixer "$RUNNER_TEMP/b-src/dist/Schiller-Klassen-Mixer"
+
+      - name: Programmdatei versionieren fuer Artifact
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: cp dist/Schiller-Klassen-Mixer "dist/Schiller-Klassen-Mixer-v${VERSION}-linux"
+
+      - name: Programmdatei hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: Schiller-Klassen-Mixer-Linux-v${{ steps.ver.outputs.version }}
+          path: dist/Schiller-Klassen-Mixer-v${{ steps.ver.outputs.version }}-linux
+          retention-days: 90
+
   # ── Publish: version.json + Binaries auf die Schul-Homepage (nur bei Tag) ──
   # Nur build-windows ist Pflicht — macOS-Runner stehen oft lange in der Queue
   # und sollen den Auto-Update-Deploy nicht aufhalten. Wenn DMG vorhanden ist
@@ -335,7 +391,7 @@ jobs:
     # damit die DMG nicht in einer Race-Condition fehlt — wenn macOS-Build
     # ausfaellt, laeuft publish trotzdem mit einer Warning weiter (DMG-Step
     # ist optional, siehe Upload-Logik unten).
-    needs: [build-windows, build-macos]
+    needs: [build-windows, build-macos, build-linux]
     if: always() && needs.build-windows.result == 'success' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -364,20 +420,25 @@ jobs:
           if [ -z "$EXE" ]; then echo "::error::EXE nicht in den Artefakten gefunden"; exit 1; fi
           WIN_SHA=$(sha256sum "$EXE" | cut -d' ' -f1)
           DMG=$(find artifacts -name '*.dmg' | head -1)
-          if [ -n "$DMG" ]; then MAC_SHA=$(sha256sum "$DMG" | cut -d' ' -f1); else MAC_SHA=""; fi
+          LIN=$(find artifacts -type f -name 'Schiller-Klassen-Mixer-v*-linux' | head -1)
           BASE="https://www.schiller-offenburg.de/classmatcher"
+          # Mac- und Linux-Eintrag nur, wenn die Datei gebaut wurde; ohne
+          # Eintrag meldet die App auf der Plattform einfach kein Update.
+          ARGS=(--arg version "$VERSION"
+                --arg win_url "$BASE/Schiller-Klassen-Mixer-v${VERSION}.exe"
+                --arg sha256 "$WIN_SHA")
+          FILTER='{version:$version, win_url:$win_url, sha256:$sha256}'
           if [ -n "$DMG" ]; then
-            jq -n --arg version "$VERSION" \
-                  --arg win_url "$BASE/Schiller-Klassen-Mixer-v${VERSION}.exe" \
-                  --arg mac_url "$BASE/Schiller-Klassen-Mixer-v${VERSION}.dmg" \
-                  --arg sha256 "$WIN_SHA" --arg mac_sha256 "$MAC_SHA" \
-                  '{version:$version, win_url:$win_url, mac_url:$mac_url, sha256:$sha256, mac_sha256:$mac_sha256, notes:""}' > version.json
-          else
-            jq -n --arg version "$VERSION" \
-                  --arg win_url "$BASE/Schiller-Klassen-Mixer-v${VERSION}.exe" \
-                  --arg sha256 "$WIN_SHA" \
-                  '{version:$version, win_url:$win_url, sha256:$sha256, notes:""}' > version.json
+            ARGS+=(--arg mac_url "$BASE/Schiller-Klassen-Mixer-v${VERSION}.dmg"
+                   --arg mac_sha256 "$(sha256sum "$DMG" | cut -d' ' -f1)")
+            FILTER="$FILTER + {mac_url:\$mac_url, mac_sha256:\$mac_sha256}"
           fi
+          if [ -n "$LIN" ]; then
+            ARGS+=(--arg linux_url "$BASE/Schiller-Klassen-Mixer-v${VERSION}-linux"
+                   --arg linux_sha256 "$(sha256sum "$LIN" | cut -d' ' -f1)")
+            FILTER="$FILTER + {linux_url:\$linux_url, linux_sha256:\$linux_sha256}"
+          fi
+          jq -n "${ARGS[@]}" "$FILTER + {notes:\"\"}" > version.json
           cat version.json
 
       - name: Landing-Pages rendern (Version + Datum)
@@ -389,7 +450,7 @@ jobs:
           # gerendert, damit sie nie wieder gegenueber der App driften (frueher
           # manuell, deshalb standen sie laenger auf einer alten Version).
           DATE=$(python3 -c "import datetime; m=['','Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember']; d=datetime.date.today(); print(f'{d.day}. {m[d.month]} {d.year}')")
-          for tpl in Mac-Installation Windows-Installation; do
+          for tpl in Mac-Installation Windows-Installation Linux-Installation; do
             sed -e "s/__VERSION__/${VERSION}/g" -e "s/__DATE__/${DATE}/g" "web/${tpl}.html" > "${tpl}.html"
             echo "gerendert: ${tpl}.html (v${VERSION}, ${DATE})"
           done
@@ -412,8 +473,12 @@ jobs:
           sftp_cfg() { printf 'user = "%s:%s"\n' "$SFTP_USER" "$SFTP_PASS"; }
           EXE=$(find artifacts -name '*.exe' | head -1)
           DMG=$(find artifacts -name '*.dmg' | head -1)
+          LIN=$(find artifacts -type f -name 'Schiller-Klassen-Mixer-v*-linux' | head -1)
           if [ -z "$EXE" ]; then
             echo "::error::EXE nicht in den Artefakten gefunden"; exit 1
+          fi
+          if [ -z "$LIN" ]; then
+            echo "::warning::Linux-Programm fehlt, Linux-Eintrag und -Anleitung bleiben weg"
           fi
           if [ -z "$DMG" ]; then
             echo "::warning::DMG fehlt — nur EXE + version.json werden hochgeladen"
@@ -424,12 +489,18 @@ jobs:
           if [ -n "$DMG" ]; then
             UPLOAD_LIST+=("$DMG")
           fi
+          if [ -n "$LIN" ]; then
+            UPLOAD_LIST+=("$LIN")
+          fi
           # Anleitungen vor version.json: sie verweisen auf die schon
           # hochgeladenen Binaries; version.json bleibt das Letzte. Ohne DMG
           # bleibt die alte Mac-Anleitung stehen (sie verlinkt sonst eine
           # DMG, die es nicht gibt).
           if [ -n "$DMG" ]; then
             UPLOAD_LIST+=("Mac-Installation.html")
+          fi
+          if [ -n "$LIN" ]; then
+            UPLOAD_LIST+=("Linux-Installation.html")
           fi
           UPLOAD_LIST+=("Windows-Installation.html" "version.json")
           for f in "${UPLOAD_LIST[@]}"; do
@@ -454,4 +525,6 @@ jobs:
           curl -fsS -m 90 -o /dev/null "$WU" || { echo "::error::win_url nicht abrufbar: $WU"; exit 1; }
           MU=$(echo "$M" | python3 -c "import sys,json;print(json.load(sys.stdin).get('mac_url',''))")
           if [ -n "$MU" ]; then curl -fsS -m 90 -o /dev/null "$MU" || { echo "::error::mac_url nicht abrufbar: $MU"; exit 1; }; fi
+          LU=$(echo "$M" | python3 -c "import sys,json;print(json.load(sys.stdin).get('linux_url',''))")
+          if [ -n "$LU" ]; then curl -fsS -m 90 -o /dev/null "$LU" || { echo "::error::linux_url nicht abrufbar: $LU"; exit 1; }; fi
           echo "Smoke-Check OK: live version=$VERSION, Binaries abrufbar."

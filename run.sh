@@ -28,6 +28,7 @@ echo "╚═══════════════════════�
 echo ""
 
 # Browser öffnen (nach kurzer Verzögerung)
-(sleep 1.2 && open "http://localhost:5001") &
+if command -v xdg-open >/dev/null 2>&1; then OPEN=xdg-open; else OPEN=open; fi
+(sleep 1.2 && "$OPEN" "http://localhost:5001") &
 
 python3 app.py
